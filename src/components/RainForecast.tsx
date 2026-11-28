@@ -63,8 +63,8 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
         )}
       </div>
 
-      {/* Rain Graphique with beautiful vertical tube styled cylinders and water drop icons */}
-      <div className="flex items-end justify-between h-14 mt-1 gap-1 select-none">
+      {/* Rain Graphique with vertical tube styled cylinders and water drop icons */}
+      <div className="flex items-end justify-between pt-1 gap-1 select-none">
         {rainData.slice(0, 7).map((item, index) => ( // Show first 7 intervals beautifully in the grid
           <button
             type="button"
@@ -77,7 +77,7 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
             onMouseLeave={() => setSelectedBar(null)}
           >
             {/* 3D Glass Tube containing animating liquid status */}
-            <div className="w-2.5 h-[52px] rain-glass-tube flex items-end">
+            <div className="w-2.5 h-11 rain-glass-tube flex items-end">
               <motion.div 
                 initial={{ height: 0 }}
                 animate={{ height: `${Math.max(10, item.percentage)}%` }} // minimum water line for glassy volume
@@ -104,7 +104,7 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
       </div>
 
       {/* Dynamic inline stats view inside Pluie panel */}
-      <div className="mt-2 text-center min-h-[16px] flex items-center justify-center transition-all duration-200">
+      <div className="mt-0.5 text-center min-h-[16px] flex items-center justify-center transition-all duration-200">
         <p className="text-[11px] text-white/75 font-semibold leading-normal">
           {selectedBar !== null && rainData[selectedBar] ? (
             <span>

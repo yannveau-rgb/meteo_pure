@@ -19,9 +19,11 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
       id="hourly-forecast-container"
       className="card select-none space-y-4"
     >
-      {/* Title area displaying the selected day */}
+      {/* Title area */}
       <div className="flex justify-between items-center pb-2 border-b border-white/10 gap-2">
-        <span className="kicker text-sky-200">Heure par heure — {dayName}</span>
+        <span className="kicker text-sky-200">
+          {dayName === 'Prochaines heures' ? 'Prochaines heures' : `Heure par heure — ${dayName}`}
+        </span>
         {displayItems.length > 6 && <span className="meta whitespace-nowrap">(Défilez →)</span>}
       </div>
 
