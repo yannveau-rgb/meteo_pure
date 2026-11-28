@@ -100,6 +100,7 @@ export function isNightTime(sunrise?: string, sunset?: string, referenceDate: Da
       if (p.type === 'hour') hour = parseInt(p.value, 10);
       if (p.type === 'minute') minute = parseInt(p.value, 10);
     });
+    if (hour === 24) hour = 0;
     return isHourNight(hour + minute / 60, sunrise, sunset);
   } catch (e) {
     console.error('Error calculating night time:', e);
@@ -521,6 +522,7 @@ export function calculateCurrentUv(uvIndexMax: number | undefined, sunriseStr: s
       if (p.type === 'hour') currentHour = parseInt(p.value, 10);
       if (p.type === 'minute') currentMinute = parseInt(p.value, 10);
     });
+    if (currentHour === 24) currentHour = 0;
     
     const nowDec = currentHour + currentMinute / 60;
 

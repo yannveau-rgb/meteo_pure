@@ -1,9 +1,11 @@
 import React, { useMemo } from 'react';
-import { Leaf, CloudSun, MapPin, Sparkles, Sunrise, Sunset } from 'lucide-react';
+import { Leaf, CloudSun, MapPin, Sparkles, Sunrise, Sunset, Loader2 } from 'lucide-react';
 import { WeatherData, Commune } from '../../types';
 import { getWeatherUI, isNightTime, calculateCurrentUv } from '../../utils/weatherUtils';
 import { getAqiBand } from '../../utils/airQuality';
 import { getDaylightInfo } from '../../utils/ephemeris';
+import { formatCacheTime } from '../../utils/weatherCache';
+import InfoBadge from '../ui/InfoBadge';
 
 interface PureWeatherHeroProps {
   weather: WeatherData;
@@ -16,6 +18,15 @@ interface PureWeatherHeroProps {
   onOpenBrief?: () => void;
   favorites?: Commune[];
   onSelectFavorite?: (c: Commune) => void;
+  staleSince?: number | null;
+  refreshing?: boolean;
+  onOpenDaylight?: () => void;
+}
+
+function formatObservedTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 }
 
 /**
@@ -32,6 +43,9 @@ export default function PureWeatherHero({
   onOpenBrief,
   favorites,
   onSelectFavorite,
+  staleSince,
+  refreshing,
+  onOpenDaylight,
 }: PureWeatherHeroProps) {
   // Live current conditions.
   const temp = Math.round(weather.current.temperature);
@@ -48,7 +62,10 @@ export default function PureWeatherHero({
   const minTemp = todayDaily ? Math.round(todayDaily.tempMin) : Math.round(temp - 4);
   const tomorrowMaxTemp = tomorrowDaily ? Math.round(tomorrowDaily.tempMax) : maxTemp;
   const humidity = weather.current.humidity ?? todayDaily?.humidity;
-  const uvIndex = calculateCurrentUv(todayDaily?.uvIndex, weather.sunrise, weather.sunset) ?? todayDaily?.uvIndex;
+  const uvIndex =
+    weather.current.uvIndex ??
+    calculateCurrentUv(todayDaily?.uvIndex, weather.sunrise, weather.sunset) ??
+    todayDaily?.uvIndex;
 
   // Daylight duration & daily minutes gained/lost
   const daylight = useMemo(
@@ -77,6 +94,10 @@ export default function PureWeatherHero({
   })();
 
   const handleScrollToDaylight = () => {
+    if (onOpenDaylight) {
+      onOpenDaylight();
+      return;
+    }
     const el = document.getElementById('daylight-ephemeris-card');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -218,13 +239,32 @@ export default function PureWeatherHero({
         </div>
 
         {/* Sub-metrics: High, Low, Humidity, UV */}
-        <div className="flex items-center gap-2.5 text-white/75 text-[12px] font-normal mt-0.5 tracking-tight">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-white/75 text-[12px] font-normal mt-0.5 tracking-tight">
           <span>Max {maxTemp}°</span>
           <span>Min {minTemp}°</span>
           <span className="text-white/30">•</span>
           <span>Humidité {humidity !== undefined ? `${humidity}%` : '—'}</span>
           <span className="text-white/30">•</span>
           <span>UV {uvIndex ?? '—'}</span>
+          {weather.current.observed && (
+            <InfoBadge
+              className="pill !py-0 !px-2 !text-[10px] !bg-emerald-400/20 !border-emerald-400/30 !text-emerald-200"
+              label={
+                `Relevé de la station ${weather.current.observed.station}, à ${weather.current.observed.distanceKm} km, mesuré à ${formatObservedTime(weather.current.observed.observedAt)}` +
+                (weather.current.observed.lapseCorrected ? `, ajusté de ${weather.current.observed.altitudeDeltaM} m de dénivelé` : '')
+              }
+            >
+              Station {weather.current.observed.distanceKm} km{formatObservedTime(weather.current.observed.observedAt) && ` · ${formatObservedTime(weather.current.observed.observedAt)}`}
+            </InfoBadge>
+          )}
+          {staleSince && (
+            <span className="pill !py-0 !px-2 !text-[10px] !bg-amber-500/20 !border-amber-400/30 !text-amber-200">
+              Hors-ligne · {formatCacheTime(staleSince)}
+            </span>
+          )}
+          {refreshing && !staleSince && (
+            <Loader2 className="w-3 h-3 animate-spin text-white/60" aria-label="Actualisation en cours" />
+          )}
         </div>
 
         {/* Quick horizontal favorite chips right on the main hero */}

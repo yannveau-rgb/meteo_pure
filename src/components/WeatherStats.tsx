@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React from 'react';
 import { CurrentWeather, HourlyForecastItem, DailyForecastItem } from '../types';
 
 interface WeatherStatsProps {
@@ -14,7 +14,6 @@ function getWindDir(deg?: number): string {
   return dirs[Math.round(deg / 45) % 8];
 }
 
-// Was duplicated verbatim further down for the 7-day UV row — one copy now.
 function getUvRiskStyle(uv: number): { label: string; color: string } {
   if (uv <= 2) return { label: 'Faible', color: 'text-green-300 bg-green-500/20 border-green-500/30' };
   if (uv <= 5) return { label: 'Modéré', color: 'text-amber-300 bg-amber-500/20 border-amber-500/30' };
@@ -23,118 +22,42 @@ function getUvRiskStyle(uv: number): { label: string; color: string } {
   return { label: 'Extrême', color: 'text-fuchsia-300 bg-fuchsia-500/20 border-fuchsia-500/30' };
 }
 
-function WeatherStats({ current, uvIndex, hourlyData = [], dailyData = [] }: WeatherStatsProps) {
+function WeatherStats({ current, uvIndex }: WeatherStatsProps) {
   const uvRisk = uvIndex !== undefined ? getUvRiskStyle(uvIndex) : null;
-  const [selectedUvDay, setSelectedUvDay] = useState<number | null>(null);
 
   // Calculate relative indicator representation
   const windPercentage = Math.min(95, Math.max(5, ((current.windSpeed ?? 0) / 50) * 100));
-  
-  // Slice to the next 6 hours of forecasts
-  const featuredHourly = hourlyData.slice(0, 6);
-  
-  // Function to calculate exact coordinate points for the SVG sparkline
-  const drawSparkline = () => {
-    if (featuredHourly.length < 2) return null;
-    
-    const temps = featuredHourly.map(h => h.temp);
-    const minTemp = Math.min(...temps);
-    const maxTemp = Math.max(...temps);
-    const tempRange = maxTemp - minTemp || 1;
-    
-    const width = 320;
-    const height = 42;
-    const paddingX = 14;
-    const paddingY = 8;
-    
-    const plotWidth = width - paddingX * 2;
-    const plotHeight = height - paddingY * 2;
-    
-    const points = featuredHourly.map((hour, idx) => {
-      const x = paddingX + idx * (plotWidth / (featuredHourly.length - 1));
-      // Inverse the Y axis for SVG (max temp is high, so low Y value)
-      const y = paddingY + plotHeight - ((hour.temp - minTemp) / tempRange) * plotHeight;
-      return { x, y, temp: hour.temp, time: hour.time };
-    });
-    
-    // SVG line path
-    let pathD = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 1; i < points.length; i++) {
-      pathD += ` L ${points[i].x} ${points[i].y}`;
-    }
-    
-    // Closed region path for filled area graph gradient
-    const fillD = `${pathD} L ${points[points.length - 1].x} ${height} L ${points[0].x} ${height} Z`;
-    
-    return { points, pathD, fillD, minTemp, maxTemp, width, height };
-  };
 
-  const spark = drawSparkline();
-
-  // Same SVG sparkline technique as drawSparkline above, for the 7-day UV
-  // row — this used to be a Recharts LineChart, 109 kB gzip pulled in
-  // (preloaded in <head>, so it wasn't even lazy) for 7 data points.
-  const drawUvChart = () => {
-    const days = dailyData.filter(d => d.uvIndex !== undefined);
-    if (days.length < 2) return null;
-
-    const values = days.map(d => d.uvIndex as number);
-    const maxUv = Math.max(...values, 1);
-
-    const width = 320;
-    const height = 90;
-    const paddingX = 14;
-    const paddingTop = 12;
-    const paddingBottom = 20;
-
-    const plotWidth = width - paddingX * 2;
-    const plotHeight = height - paddingTop - paddingBottom;
-
-    const points = days.map((d, idx) => {
-      const uv = d.uvIndex as number;
-      const x = paddingX + idx * (plotWidth / (days.length - 1));
-      const y = paddingTop + plotHeight - (uv / maxUv) * plotHeight;
-      return { x, y, uv, label: d.date.split(' ')[0] };
-    });
-
-    let pathD = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 1; i < points.length; i++) {
-      pathD += ` L ${points[i].x} ${points[i].y}`;
-    }
-
-    return { points, pathD, width, height };
-  };
-
-  const uvChart = drawUvChart();
-  const selectedUv = uvChart && selectedUvDay !== null ? uvChart.points[selectedUvDay] : null;
-  
   return (
-    <div 
+    <div
       id="weather-details-card"
-      className="card space-y-3.5 select-none"
+      className="card space-y-3 select-none"
     >
       <div className="space-y-2.5">
         <div className="flex justify-between items-center text-[12px] font-semibold text-white/85">
-          <span>Vent : {current.windSpeed !== undefined ? `${Math.round(current.windSpeed)} km/h` : 'indisponible'}</span>
+          <span>
+            Vent : {current.windSpeed !== undefined ? `${Math.round(current.windSpeed)} km/h` : 'indisponible'}
+            {current.windGusts !== undefined && current.windGusts > (current.windSpeed ?? 0) + 5 && (
+              <span className="text-white/55 font-normal"> (raf. {Math.round(current.windGusts)})</span>
+            )}
+          </span>
           <span>Ressenti : {Math.round(current.feelsLike)}°C</span>
         </div>
-        
-        {/* Elite glowing glassmorphic custom slider track with mercury bead */}
+
+        {/* Glowing glassmorphic slider track with mercury bead */}
         <div className="relative w-full h-1 bg-white/20 rounded-full">
-          {/* Progress fill */}
-          <div 
+          <div
             className="absolute top-0 left-0 h-full bg-white/70 rounded-full"
             style={{ width: `${windPercentage}%` }}
           />
-          {/* 3D Mercury shining bubble knob */}
-          <div 
+          <div
             className="absolute w-3.5 h-3.5 rounded-full slider-handle-mercury top-1/2 -translate-y-1/2"
             style={{ left: `calc(${windPercentage}% - 7px)` }}
           />
         </div>
       </div>
 
-      {/* Grid for minor parameters */}
+      {/* Minor parameters */}
       <div className="flex justify-between items-center text-[11px] font-semibold text-white/70 pt-0.5">
         <div className="flex items-center gap-1.5">
           <span>UV : {uvIndex ?? 'indisponible'}</span>
@@ -150,7 +73,7 @@ function WeatherStats({ current, uvIndex, hourlyData = [], dailyData = [] }: Wea
 
       {/* Extra precision fields */}
       {(current.pressure !== undefined || current.visibility !== undefined || current.cloudCover !== undefined) && (
-        <div className="flex justify-between items-center text-[11px] text-white/55 pt-0.5">
+        <div className="flex justify-between items-center text-[11px] text-white/55 pt-1 border-t border-white/10">
           {current.pressure !== undefined && (
             <span>{Math.round(current.pressure)} hPa</span>
           )}
@@ -162,130 +85,8 @@ function WeatherStats({ current, uvIndex, hourlyData = [], dailyData = [] }: Wea
           )}
         </div>
       )}
-
-      {/* Exquisite inline SVG Sparkline to show the temperature curve for the next 6 hours */}
-      {spark && (
-        <div className="pt-3.5 border-t border-white/10 space-y-1.5">
-          <div className="flex justify-between items-center gap-2">
-            <span className="kicker text-sky-200">Tendance temp. (6 h)</span>
-            <span className="meta">Jusqu'à {featuredHourly[featuredHourly.length - 1].time}</span>
-          </div>
-          
-          <div className="relative tile overflow-hidden">
-            {/* Sparkline canvas graph */}
-            <svg viewBox={`0 0 ${spark.width} ${spark.height}`} className="w-full h-10 overflow-visible">
-              <defs>
-                <linearGradient id="sparkline-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#38bdf8" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="line-grad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#38bdf8" />
-                  <stop offset="50%" stopColor="#60a5fa" />
-                  <stop offset="100%" stopColor="#818cf8" />
-                </linearGradient>
-              </defs>
-              
-              {/* Translucent background glow filled area chart */}
-              <path d={spark.fillD} fill="url(#sparkline-grad)" />
-              
-              {/* Glowing trendline stroke path */}
-              <path 
-                d={spark.pathD} 
-                fill="none" 
-                stroke="url(#line-grad)" 
-                strokeWidth={2} 
-                strokeLinecap="round" 
-                strokeLinejoin="round" 
-              />
-              
-              {/* Custom micro interaction point circles & text overlays for temperatures */}
-              {spark.points.map((pt, idx) => (
-                <g key={idx}>
-                  {/* Subtle hover expand spot focus region */}
-                  <circle 
-                    cx={pt.x} 
-                    cy={pt.y} 
-                    r={6} 
-                    className="fill-sky-400/10 stroke-sky-400/0 hover:stroke-sky-300 hover:fill-sky-400/30 transition-all duration-300 cursor-pointer" 
-                  />
-                  {/* Bright central mercury bead */}
-                  <circle 
-                    cx={pt.x} 
-                    cy={pt.y} 
-                    r={2.5} 
-                    className="fill-white drop-shadow-[0_0_3px_rgba(255,255,255,0.9)] pointer-events-none" 
-                  />
-                  {/* Tiny clean floating temperature labels */}
-                  <text 
-                    x={pt.x} 
-                    y={pt.y - 6} 
-                    textAnchor="middle" 
-                    className="text-[10px] font-bold fill-white/95 select-none"
-                  >
-                    {Math.round(pt.temp)}°
-                  </text>
-                </g>
-              ))}
-            </svg>
-            
-            {/* Highly legible and aligned hours array row */}
-            <div className="flex justify-between px-1.5 text-[11px] font-bold text-white/60 pt-1.5 border-t border-white/5 tabular-figures">
-              {spark.points.map((pt, idx) => (
-                <span key={idx} className="w-8 text-center">{pt.time}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {uvChart && (
-        <div className="pt-3.5 border-t border-white/10 space-y-1.5">
-          <div className="flex justify-between items-center gap-2">
-            <span className="kicker text-amber-200">Indice UV (7 jours)</span>
-            <span className="meta">
-              {selectedUv ? `${selectedUv.label} · UV ${selectedUv.uv}` : 'Évolution prévue'}
-            </span>
-          </div>
-
-          <div className="relative tile p-2 overflow-hidden">
-            <svg
-              viewBox={`0 0 ${uvChart.width} ${uvChart.height}`}
-              className="w-full h-20"
-              onMouseLeave={() => setSelectedUvDay(null)}
-            >
-              <path d={uvChart.pathD} fill="none" stroke="#fbbf24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-              {uvChart.points.map((pt, idx) => (
-                <g
-                  key={idx}
-                  onMouseEnter={() => setSelectedUvDay(idx)}
-                  onClick={() => setSelectedUvDay(selectedUvDay === idx ? null : idx)}
-                  className="cursor-pointer"
-                >
-                  {/* Generous invisible hit target — the visible dot alone is too small to tap reliably */}
-                  <circle cx={pt.x} cy={pt.y} r={10} fill="transparent" />
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={selectedUvDay === idx ? 4 : 3}
-                    fill={selectedUvDay === idx ? '#fff' : '#1e293b'}
-                    stroke="#fbbf24"
-                    strokeWidth={selectedUvDay === idx ? 2 : 1.5}
-                  />
-                </g>
-              ))}
-            </svg>
-            <div className="flex justify-between px-1.5 text-[11px] font-bold text-white/50 uppercase">
-              {uvChart.points.map((pt, idx) => (
-                <span key={idx} className={selectedUvDay === idx ? 'text-amber-200' : ''}>{pt.label.length > 4 ? pt.label.slice(0, 3) : pt.label}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
-
 
 export default React.memo(WeatherStats);

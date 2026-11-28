@@ -238,5 +238,15 @@ describe('computeRepresentativeDailyCode', () => {
     ];
     expect(computeRepresentativeDailyCode({ apiDailyCode: 0, daytimeHours, dayPrecipSum: 0 })).toBe(3);
   });
+
+  it('ignores a single trace drizzle hour (< 0.2 mm) on an otherwise sunny day', () => {
+    const daytimeHours = [
+      { weatherCode: 0, precipitation: 0, precipitationProbability: 5 },
+      { weatherCode: 0, precipitation: 0, precipitationProbability: 5 },
+      { weatherCode: 51, precipitation: 0.1, precipitationProbability: 30 },
+      { weatherCode: 0, precipitation: 0, precipitationProbability: 5 },
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 51, daytimeHours, dayPrecipSum: 0.1 })).toBe(0);
+  });
 });
 

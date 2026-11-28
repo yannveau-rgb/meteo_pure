@@ -34,25 +34,42 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
   for (const sub of subs) {
     try {
       const [longitude, latitude] = sub.commune.centre.coordinates;
-      // Use Météo-France AROME model (1.3 km) for server-side alerts with full parameters
-      const url = `https://api.open-meteo.com/v1/meteofrance?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover&hourly=precipitation,precipitation_probability&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,uv_index_max,wind_gusts_10m_max&timezone=Europe/Paris`;
-      const response = await fetch(url);
-      if (!response.ok) continue;
-      const weather: any = await response.json();
+      // Use Météo-France AROME (1.3 km) + Open-Meteo blend in parallel:
+      // MF returns precipitation_probability as null, and a single volatile AROME
+      // run can spike temperature by 4-5°C, causing false heat/canicule alerts.
+      const mfUrl = `https://api.open-meteo.com/v1/meteofrance?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover&hourly=precipitation,precipitation_probability&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,uv_index_max,wind_gusts_10m_max&forecast_days=2&timezone=Europe/Paris`;
+      const stdUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code&hourly=precipitation_probability&forecast_days=2&timezone=Europe/Paris`;
+      const [resMF, resStd] = await Promise.allSettled([
+        fetch(mfUrl).then(r => (r.ok ? r.json() : null)),
+        fetch(stdUrl).then(r => (r.ok ? r.json() : null)),
+      ]);
+      const weather: any = resMF.status === 'fulfilled' ? resMF.value : null;
+      const stdWeather: any = resStd.status === 'fulfilled' ? resStd.value : null;
       if (!weather?.current) continue;
 
-      const currentTemp = weather.current.temperature_2m;
+      const mfTemp = weather.current.temperature_2m;
+      const stdTemp = typeof stdWeather?.current?.temperature_2m === 'number' ? stdWeather.current.temperature_2m : null;
+      const currentTemp = stdTemp !== null && typeof mfTemp === 'number' ? (mfTemp + stdTemp) / 2 : mfTemp;
+
+      const mfApparent = weather.current.apparent_temperature ?? mfTemp;
+      const stdApparent = typeof stdWeather?.current?.apparent_temperature === 'number' ? stdWeather.current.apparent_temperature : null;
+      const currentApparent = stdApparent !== null && typeof mfApparent === 'number' ? (mfApparent + stdApparent) / 2 : mfApparent;
+
       const windSpeed = weather.current.wind_speed_10m ?? undefined;
       const windGusts = weather.current.wind_gusts_10m ?? undefined;
-      const isRainingNow = (weather.current.precipitation ?? 0) >= 0.1;
-      const isStormingNow = [95, 96, 99].includes(weather.current.weather_code);
-      const isHotNow = (weather.current.apparent_temperature ?? currentTemp) >= 30;
+      const currentPrecip = weather.current.precipitation ?? 0;
+      const rawCode = weather.current.weather_code || 0;
+      // Guard against Météo-France false-drizzle bug (code 51-69 with 0 mm precipitation)
+      const currentCode = rawCode >= 50 && rawCode <= 69 && currentPrecip === 0 ? 3 : rawCode;
+      const isRainingNow = currentPrecip >= 0.1;
+      const isStormingNow = [95, 96, 99].includes(currentCode);
+      const isHotNow = currentApparent >= 30;
 
       const vigilanceStatus = calculateVigilance(
         currentTemp,
         windSpeed,
-        weather.current.weather_code || 0,
-        weather.current.precipitation || 0,
+        currentCode,
+        currentPrecip,
         weather.daily?.precipitation_sum?.[0],
         windGusts
       );
@@ -72,7 +89,7 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
             .map((t: string, i: number) => ({
               hour: parseInt(t.substring(11, 13), 10),
               precip: weather.hourly?.precipitation?.[i] ?? 0,
-              precipProb: weather.hourly?.precipitation_probability?.[i] ?? 0,
+              precipProb: weather.hourly?.precipitation_probability?.[i] ?? stdWeather?.hourly?.precipitation_probability?.[i] ?? 0,
               isToday: t.startsWith(dateStrParis),
             }))
             .filter((h: any) => h.isToday);

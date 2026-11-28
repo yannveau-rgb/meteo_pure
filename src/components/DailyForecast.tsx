@@ -4,7 +4,7 @@ import { DailyForecastItem } from '../types';
 import { getWeatherUI, isHourNight } from '../utils/weatherUtils';
 import { CONFIDENCE_LABELS } from '../utils/forecastConfidence';
 import { getDaylightInfo } from '../utils/ephemeris';
-import { Calendar, Share2, Sun, Droplets, Wind, ChevronDown } from 'lucide-react';
+import { Calendar, Share2, Droplets, Wind, ChevronDown } from 'lucide-react';
 import { generateElementDataUrl, copyDataUrlToClipboard, downloadDataUrl } from '../utils/shareUtils';
 
 const SharePreviewModal = lazy(() => import('./SharePreviewModal'));
@@ -40,8 +40,6 @@ function DailyForecast({
       ),
     [dailyData, latitude, longitude]
   );
-
-  const weeklyDelta = dailyDaylight[0]?.weeklyDeltaMinutes ?? 0;
 
   // Calibrate temperature spectrum bars to the week's actual min/max (with a
   // minimum 8°C span so a flat week doesn't exaggerate 1°C differences).
@@ -293,15 +291,7 @@ function DailyForecast({
       </div>
 
       <div className="text-[11px] text-white/50 border-t border-white/10 pt-2 text-center font-semibold space-y-1">
-        <p className="flex items-center justify-center gap-1.5">
-          <Sun className="w-3 h-3 text-amber-300/80" />
-          Sur 7 jours, le jour{' '}
-          {weeklyDelta >= 0 ? 'gagne' : 'perd'}{' '}
-          <strong className={weeklyDelta >= 0 ? 'text-emerald-300/80' : 'text-amber-300/80'}>
-            {Math.abs(weeklyDelta)} min
-          </strong>
-        </p>
-        <p>Modèles Météo-France à maille fine (AROME / ARPEGE)</p>
+        <p>Modèles Météo-France (AROME / ARPEGE) · ECMWF</p>
         {dailyData.some(d => (d.confidence && d.confidence !== 'high') || (d.rainConfidence && d.rainConfidence !== 'high')) && (
           <p className="flex items-center justify-center gap-1.5 text-white/60 font-medium normal-case">
             <span className="w-1.5 h-1.5 rounded-full bg-orange-400/80" />

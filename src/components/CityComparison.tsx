@@ -328,7 +328,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                     <span className="text-[12px] text-white/70 ml-0.5">°C</span>
                   </div>
                   <span className="text-[11px] text-white/60 font-semibold truncate max-w-full">
-                    {currentWeather.current.weatherDesc}
+                    {getWeatherUI(currentWeather.current.weatherCode, isNightTime(currentWeather.sunrise, currentWeather.sunset)).label}
                   </span>
                 </div>
 
@@ -348,7 +348,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                     <span className="text-[12px] text-white/70 ml-0.5">°C</span>
                   </div>
                   <span className="text-[11px] text-white/60 font-semibold truncate max-w-full">
-                    {comparedWeather.current.weatherDesc}
+                    {getWeatherUI(comparedWeather.current.weatherCode, isNightTime(comparedWeather.sunrise, comparedWeather.sunset)).label}
                   </span>
                 </div>
               </div>

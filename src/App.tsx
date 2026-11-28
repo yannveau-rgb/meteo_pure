@@ -102,6 +102,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('meteo');
   const [heroMode, setHeroMode] = useState<'weather' | 'aqi'>('weather');
   const [cartesMode, setCartesMode] = useState<'radar' | 'compare'>('radar');
+  const [showExtraDetails, setShowExtraDetails] = useState<boolean>(false);
 
   const isAdmin = typeof window !== 'undefined' && !!localStorage.getItem('adminToken');
 
@@ -758,18 +759,25 @@ export default function App() {
                       onOpenBrief={handleOpenMorningBrief}
                       favorites={favorites}
                       onSelectFavorite={setCurrentCommune}
+                      staleSince={staleSince}
+                      refreshing={refreshing}
+                      onOpenDaylight={() => {
+                        setShowExtraDetails(true);
+                        setTimeout(() => {
+                          document.getElementById('daylight-ephemeris-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 200);
+                      }}
                     />
 
                     {/* Real hour-by-hour strip for the next 12 hours */}
                     <HourlyForecast
                       hourlyData={weather.hourly}
-                      humidity={weather.current.humidity}
                       dayName="Prochaines heures"
                       sunrise={weather.sunrise}
                       sunset={weather.sunset}
                     />
 
-                    {/* All 7-day forecast, daylight gain/loss, hourly & detailed cards on the same page */}
+                    {/* Streamlined actionable cards + collapsible atmospheric details */}
                     <PureDetailedCards
                       weather={weather}
                       currentCommune={currentCommune}
@@ -783,6 +791,8 @@ export default function App() {
                       setSelectedDayIndex={setSelectedDayIndex}
                       setShowMoonModal={setShowMoonModal}
                       airQuality={airQuality}
+                      detailsOpen={showExtraDetails}
+                      onToggleDetails={() => setShowExtraDetails((v) => !v)}
                       onOpenRadar={() => { setCartesMode('radar'); setActiveTab('cartes'); }}
                     />
                   </>

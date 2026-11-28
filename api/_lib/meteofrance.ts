@@ -457,24 +457,28 @@ export async function getNearestObservation(lat: number, lon: number): Promise<S
       .filter(c => c.distanceKm <= MAX_STATION_DISTANCE_KM)
       .sort((a, b) => a.score - b.score);
 
-    // The best station is not always reporting — walk outwards a little rather
-    // than giving up on the first gap.
-    for (const candidate of ranked.slice(0, 4)) {
-      const id = encodeURIComponent(candidate.station.id);
-      // Both bulletins in parallel: two requests, one round-trip of latency.
-      const [freshRaw, hourlyRaw] = await Promise.all([
-        apiGetJson(`/station/infrahoraire-6m?id_station=${id}&format=json`),
-        apiGetJson(`/station/horaire?id_station=${id}&format=json`),
-      ]);
-      const first = (raw: any) => (Array.isArray(raw) ? raw[0] ?? null : raw ?? null);
-      const parsed = parseObservation(
-        first(freshRaw), first(hourlyRaw),
-        candidate.station, candidate.distanceKm, communeElevation,
+    // The best station is not always reporting — query in pairs of 2 in parallel
+    // so a silent #1 station doesn't double the cold-start latency, while still
+    // strictly preferring the higher-ranked candidate when both answer.
+    const candidates = ranked.slice(0, 4);
+    for (let i = 0; i < candidates.length && !result; i += 2) {
+      const batch = candidates.slice(i, i + 2);
+      const parsedBatch = await Promise.all(
+        batch.map(async (candidate) => {
+          const id = encodeURIComponent(candidate.station.id);
+          const [freshRaw, hourlyRaw] = await Promise.all([
+            apiGetJson(`/station/infrahoraire-6m?id_station=${id}&format=json`),
+            apiGetJson(`/station/horaire?id_station=${id}&format=json`),
+          ]);
+          const first = (raw: any) => (Array.isArray(raw) ? raw[0] ?? null : raw ?? null);
+          return parseObservation(
+            first(freshRaw), first(hourlyRaw),
+            candidate.station, candidate.distanceKm, communeElevation,
+          );
+        })
       );
-      if (parsed?.temperature !== undefined) {
-        result = parsed;
-        break;
-      }
+      const valid = parsedBatch.find(p => p?.temperature !== undefined);
+      if (valid) result = valid;
     }
   } catch (err) {
     console.error('[DPObs] observation lookup failed:', err);

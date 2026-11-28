@@ -1,5 +1,5 @@
 import { Commune, WeatherData, CurrentWeather, HourlyForecastItem, DailyForecastItem } from '../types';
-import { parseRealMinutelyRain, calculateVigilance, getWeatherUI } from './weatherUtils';
+import { parseRealMinutelyRain, calculateVigilance, getWeatherUI, isNightTime } from './weatherUtils';
 import { assessConfidence, assessRainAgreement } from './forecastConfidence';
 import { fetchObservation } from './observationApi';
 
@@ -135,7 +135,7 @@ export function computeRepresentativeDailyCode(params: {
   if (heavyRainHours.length > 0) {
     return mostFrequentCode(heavyRainHours);
   }
-  if (lightRainHours.length > 0) {
+  if (lightRainHours.length > 0 && (hasMeasurablePrecip || lightRainHours.length >= 2)) {
     return mostFrequentCode(lightRainHours);
   }
   if (hasDailyRainCode && hasMeasurablePrecip) {
@@ -291,7 +291,9 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
 
   // Primary: Météo-France AROME model (1.3 km resolution over France — highest precision available)
   const currentVars = 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,pressure_msl,visibility';
-  const hourlyVars  = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,cape';
+  const hourlyVars  = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cape';
+  const stdHourlyVars = `${hourlyVars},uv_index`;
+  const ecmwfHourlyVars = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,cape';
   const dailyVars   = 'weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,precipitation_probability_max';
   const minuteVars  = 'precipitation,weather_code,lightning_potential';
 
@@ -305,15 +307,15 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
 
   const urlMeteoFrance = `https://api.open-meteo.com/v1/meteofrance?latitude=${latitude}&longitude=${longitude}&current=${currentVars}&hourly=${hourlyVars}&daily=${dailyVars}&${minutelyWindow}&forecast_days=${FORECAST_DAYS}&timezone=Europe/Paris`;
 
-  // Secondary: standard endpoint (GFS/ECMWF-open-data/ICON "best_match" blend) — supports minutely_15 unlike /v1/ecmwf
-  const urlStandard = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=${currentVars}&hourly=${hourlyVars}&daily=${dailyVars}&${minutelyWindow}&forecast_days=${FORECAST_DAYS}&timezone=Europe/Paris`;
+  // Secondary: standard endpoint (GFS/ECMWF-open-data/ICON "best_match" blend) — supports minutely_15 & hourly uv_index unlike /v1/ecmwf
+  const urlStandard = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=${currentVars}&hourly=${stdHourlyVars}&daily=${dailyVars}&${minutelyWindow}&forecast_days=${FORECAST_DAYS}&timezone=Europe/Paris`;
 
   // Tertiary: ECMWF IFS — AROME covers only ~2 days and ARPEGE ~4 days (both return
   // null beyond that in the /v1/meteofrance response), so days 5-10 currently fell
   // back to the generic "best_match" blend above. ECMWF has stronger medium-range
   // skill than that generic blend, so it's used specifically to fill that gap.
   // No `current`/`minutely_15` needed — ECMWF is never used for today's precision.
-  const urlEcmwf = `https://api.open-meteo.com/v1/ecmwf?latitude=${latitude}&longitude=${longitude}&hourly=${hourlyVars}&daily=${dailyVars}&forecast_days=${FORECAST_DAYS}&timezone=Europe/Paris`;
+  const urlEcmwf = `https://api.open-meteo.com/v1/ecmwf?latitude=${latitude}&longitude=${longitude}&hourly=${ecmwfHourlyVars}&daily=${dailyVars}&forecast_days=${FORECAST_DAYS}&timezone=Europe/Paris`;
 
   let data: any = null;
   let fallbackData: any = null;
@@ -530,9 +532,24 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
     const observedRate = observedLocal?.precipitationRateMmH;
     if (observedRate !== undefined && observedRate > 0 && (currentCode <= 3 || currentCode === 45 || currentCode === 48)) {
       currentCode = observedRate >= 2.5 ? 63 : 61; // pluie modérée / faible
+    } else if (
+      observedLocal?.sampling === '6min' &&
+      observedRate === 0 &&
+      !imminentStorm &&
+      currentProb < 60 &&
+      [51, 53, 55, 61, 80].includes(currentCode)
+    ) {
+      // Fresh local 6-min station confirms dry ground: demote model's light drizzle/shower to actual sky cover.
+      currentCode = skyCodeFromCloudCover(currentCloudCover, 3, lowCloud, midCloud);
     }
 
-    const ui = getWeatherUI(currentCode);
+    // Extract sunrise & sunset times early so current.weatherDesc matches day/night
+    const sunriseRaw = data.daily?.sunrise?.[0] || '';
+    const sunsetRaw = data.daily?.sunset?.[0] || '';
+    const sunrise = sunriseRaw ? sunriseRaw.split('T')[1]?.substring(0, 5) : '06:00';
+    const sunset = sunsetRaw ? sunsetRaw.split('T')[1]?.substring(0, 5) : '21:30';
+
+    const ui = getWeatherUI(currentCode, isNightTime(sunrise, sunset));
 
     // Temperature: median of the three models rather than Météo-France alone.
     // AROME's 15-minute `current` is a single volatile run — it read 29.7°C then
@@ -563,6 +580,11 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       ? Math.round((displayTemp + (rawApparent - rawApparentBase)) * 10) / 10
       : displayTemp;
 
+    const rawCurrentUv = fallbackData?.hourly?.uv_index?.[startIdx] ?? data.hourly?.uv_index?.[startIdx];
+    const currentUvIndex = typeof rawCurrentUv === 'number' && !Number.isNaN(rawCurrentUv)
+      ? Math.max(0, Math.round(rawCurrentUv))
+      : undefined;
+
     const current: CurrentWeather = {
       temperature: displayTemp,
       feelsLike: apparent,
@@ -583,6 +605,7 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       weatherDesc: ui.label,
       iconName: currentCode.toString(),
       precipitation: observedLocal?.precipitation1h ?? rawCurrentMF.precipitation ?? rawCurrentStd.precipitation ?? 0,
+      uvIndex: currentUvIndex,
       time: rawCurrentMF.time ?? rawCurrentStd.time ?? ''
     };
 
@@ -640,15 +663,17 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       // 2. Fix false drizzle
       const precip = hourlyPrecip[idx] ?? fallbackData?.hourly?.precipitation?.[idx] ?? 0;
       const cloud = hourlyConsensusCloud(idx);
+      const hLowCloud = data.hourly?.cloud_cover_low?.[idx] ?? fallbackData?.hourly?.cloud_cover_low?.[idx];
+      const hMidCloud = data.hourly?.cloud_cover_mid?.[idx] ?? fallbackData?.hourly?.cloud_cover_mid?.[idx];
       if ((code >= 50 && code <= 59) || (code >= 60 && code <= 69)) {
         if (precip === 0) {
-          code = skyCodeFromCloudCover(cloud, 3);
+          code = skyCodeFromCloudCover(cloud, 3, hLowCloud, hMidCloud);
         }
       }
 
-      // 3. Dry-sky codes (0-3) come from cloud cover, preserving fog (45, 48)
+      // 3. Dry-sky codes (0-3) come from cloud cover (with cirrus veil awareness), preserving fog (45, 48)
       if (code <= 3) {
-        code = skyCodeFromCloudCover(cloud, code);
+        code = skyCodeFromCloudCover(cloud, code, hLowCloud, hMidCloud);
       }
 
       return code;
@@ -766,10 +791,23 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       // Compute a representative weather code for the day based on daily and hourly parameters
       let representativeCode = apiDailyCode;
       if (dailyHourly.length > 0) {
-        // Filter daytime hours (7:00 to 21:00) when weather is most visible and important to the user
+        // Filter actual daylight hours using that day's real sunrise & sunset
+        // (falling back to 7h-21h), so winter nighttime hours (e.g. 18h-21h)
+        // don't overwrite a sunny winter day's icon.
+        const parseDayHour = (iso: string | undefined, fallback: number, roundUp: boolean): number => {
+          const hm = iso?.split('T')[1];
+          if (!hm) return fallback;
+          const [hh, mm] = hm.split(':').map(Number);
+          if (Number.isNaN(hh)) return fallback;
+          const dec = hh + (Number.isNaN(mm) ? 0 : mm) / 60;
+          return roundUp ? Math.min(23, Math.ceil(dec)) : Math.max(0, Math.floor(dec));
+        };
+        const dayStartHr = parseDayHour(dailySunrise[k], 7, false);
+        const dayEndHr = parseDayHour(dailySunset[k], 21, true);
+
         const daytimeHours = dailyHourly.filter(h => {
           const hr = parseInt(h.time.split(':')[0], 10);
-          return hr >= 7 && hr <= 21;
+          return hr >= dayStartHr && hr <= dayEndHr;
         });
 
         // For today (k === 0), prefer upcoming daytime hours if at least 3 remain,
@@ -798,6 +836,12 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
         break;
       }
 
+      const dayPrecipSources = [models.meteoFrance.dailyPrecip[k], models.ecmwf.dailyPrecip[k], models.blend.dailyPrecip[k]];
+      const precipConsensus = consensus(dayPrecipSources);
+      const dayPrecipFinal = precipConsensus !== null
+        ? Math.round(precipConsensus * 10) / 10
+        : (dailyPrecipSum[k] ?? undefined);
+
       daily.push({
         date: k === 0 ? "Auj." : dayName,
         tempMax: tMax,
@@ -806,14 +850,14 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
         iconName: representativeCode.toString(),
         // A real UV of 0 (winter, polar night) must stay 0; only a missing value is unknown.
         uvIndex: typeof dailyUv[k] === 'number' ? Math.round(dailyUv[k]) : undefined,
-        precipitationSum: dailyPrecipSum[k] ?? undefined,
+        precipitationSum: dayPrecipFinal,
         precipProbMax: dailyPrecipProbMax[k] ?? undefined,
         windMax: dailyWindMax[k] ?? undefined,
         windGusts: dailyWindGusts[k] ?? undefined,
         humidity: dayAvgHumidity,
         confidence: dayConfidence?.level,
         modelSpread: dayConfidence?.spread,
-        rainConfidence: assessRainAgreement([models.meteoFrance.dailyPrecip[k], models.ecmwf.dailyPrecip[k], models.blend.dailyPrecip[k]]) ?? undefined,
+        rainConfidence: assessRainAgreement(dayPrecipSources) ?? undefined,
         sunrise: dailySunrise[k] ? dailySunrise[k].split('T')[1]?.substring(0, 5) : undefined,
         sunset: dailySunset[k] ? dailySunset[k].split('T')[1]?.substring(0, 5) : undefined,
         hourly: dailyHourly
@@ -852,12 +896,6 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       daily[0]?.precipitationSum,
       current.windGusts
     );
-
-    // Extract sunrise & sunset times
-    const sunriseRaw = data.daily?.sunrise?.[0] || '';
-    const sunsetRaw = data.daily?.sunset?.[0] || '';
-    const sunrise = sunriseRaw ? sunriseRaw.split('T')[1]?.substring(0, 5) : '06:00';
-    const sunset = sunsetRaw ? sunsetRaw.split('T')[1]?.substring(0, 5) : '21:30';
 
     return {
       city: commune.nom,

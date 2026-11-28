@@ -45,6 +45,7 @@ export interface CurrentWeather {
   weatherDesc: string;
   iconName: string;
   precipitation: number;
+  uvIndex?: number;         // real cloud-aware current UV index when provided by Open-Meteo
   time: string;
   confidence?: 'high' | 'medium' | 'low';  // agreement between the three models on the current temperature
   modelSpread?: number;                    // °C between the warmest and coldest model
