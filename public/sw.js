@@ -1,13 +1,17 @@
 // Météo Pure Service Worker - Offline cache + Web Push
-const CACHE_NAME = 'meteo-pure-v12';
+const CACHE_NAME = 'meteo-pure-v13';
 const META_CACHE_NAME = 'meteo-pure-meta';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable-192.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
+  '/favicon-32.png',
+  '/notification-badge-96.png',
   '/fonts/inter-latin-var.woff2',
   '/fonts/instrument-serif-latin.woff2'
 ];
@@ -128,7 +132,7 @@ self.addEventListener('push', (event) => {
   const options = {
     body: data.message,
     icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    badge: '/notification-badge-96.png',
     vibrate: isHighPriority ? [200, 100, 200, 100, 200] : [100, 50, 100],
     tag,
     renotify: true,

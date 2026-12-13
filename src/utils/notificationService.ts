@@ -763,8 +763,8 @@ export async function fireSystemNotification(title: string, body: string): Promi
   
   const options: NotificationOptions = {
     body,
-    icon: '/icon.svg',
-    badge: '/notification_badge.svg'
+    icon: '/icon-192.png',
+    badge: '/notification-badge-96.png'
   };
 
   const deliverNotification = async (): Promise<boolean> => {
