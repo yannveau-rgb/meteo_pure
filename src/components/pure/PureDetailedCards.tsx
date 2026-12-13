@@ -165,7 +165,7 @@ export default function PureDetailedCards({
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.24, ease: 'easeOut' }}
-            className="overflow-hidden space-y-3.5"
+            className="overflow-hidden -mx-3 px-3 pb-1 space-y-3.5"
           >
             {/* MÉTRIQUES ATMOSPHÉRIQUES (Vent, Ressenti, Pression, UV, Visibilité...) */}
             <Suspense fallback={<div className="card h-32 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-white/40" /></div>}>

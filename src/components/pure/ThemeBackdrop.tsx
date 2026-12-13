@@ -132,51 +132,76 @@ function RadarBackdrop() {
   );
 }
 
-function PopBackdrop() {
+function GlacierBackdrop() {
   return (
-    <div className={`${LAYER} bd-pop`} aria-hidden="true">
-      {/* Mesh vif + formes organiques « blob » qui se déforment. */}
+    <div className={`${LAYER} bd-glacier`} aria-hidden="true">
+      {/* Lueur solaire pâle en haut à droite + brume bleue alpine en bas. */}
       <Blob
-        className="theme-blob-morph h-80 w-80"
+        className="h-[30rem] w-[30rem]"
         style={{
-          top: '-6%', left: '-26%',
-          background: 'oklch(0.9 0.17 100)',
-          ['--dx' as string]: '10%', ['--dy' as string]: '8%', animationDuration: '14s',
+          top: '-18%', right: '-30%',
+          background: 'radial-gradient(circle, oklch(0.95 0.08 85 / 0.78), transparent 66%)',
+          ['--dx' as string]: '-8%', ['--dy' as string]: '6%', animationDuration: '34s',
         }}
       />
       <Blob
-        className="theme-blob-morph h-72 w-72"
+        className="h-[28rem] w-[28rem]"
         style={{
-          top: '26%', right: '-30%',
-          background: 'oklch(0.84 0.14 200)',
-          ['--dx' as string]: '-10%', ['--dy' as string]: '10%', animationDuration: '18s',
+          top: '36%', left: '-28%',
+          background: 'radial-gradient(circle, oklch(0.84 0.11 225 / 0.45), transparent 68%)',
+          ['--dx' as string]: '12%', ['--dy' as string]: '-8%', animationDuration: '38s',
         }}
       />
       <Blob
-        className="theme-blob-morph h-96 w-96"
+        className="h-[24rem] w-[24rem]"
         style={{
-          bottom: '-14%', right: '-26%',
-          background: 'oklch(0.55 0.27 295)',
-          ['--dx' as string]: '-8%', ['--dy' as string]: '-8%', animationDuration: '22s',
+          bottom: '-14%', right: '-18%',
+          background: 'radial-gradient(circle, oklch(0.82 0.1 245 / 0.42), transparent 68%)',
+          ['--dx' as string]: '-10%', ['--dy' as string]: '-6%', animationDuration: '42s',
+        }}
+      />
+      <div className="absolute inset-0 theme-grain opacity-[0.14] mix-blend-multiply" />
+    </div>
+  );
+}
+
+function SunsetBackdrop() {
+  return (
+    <div className={`${LAYER} bd-sunset`} aria-hidden="true">
+      {/* Horizon doré + nappes crépusculaires prune et indigo. */}
+      <Blob
+        className="h-[32rem] w-[32rem] mix-blend-screen"
+        style={{
+          bottom: '-18%', right: '-24%',
+          background: 'radial-gradient(circle, oklch(0.76 0.18 52 / 0.72), transparent 66%)',
+          ['--dx' as string]: '-12%', ['--dy' as string]: '-8%', animationDuration: '28s',
         }}
       />
       <Blob
-        className="theme-blob-morph h-56 w-56"
+        className="h-[28rem] w-[28rem] mix-blend-screen"
         style={{
-          bottom: '18%', left: '-18%',
-          background: 'oklch(0.7 0.24 350)',
-          ['--dx' as string]: '12%', ['--dy' as string]: '-6%', animationDuration: '16s',
+          top: '-10%', left: '-28%',
+          background: 'radial-gradient(circle, oklch(0.45 0.19 292 / 0.6), transparent 68%)',
+          ['--dx' as string]: '14%', ['--dy' as string]: '8%', animationDuration: '34s',
         }}
       />
-      <div className="absolute inset-0 theme-grain opacity-[0.35] mix-blend-overlay" />
-      <div className="absolute inset-0 bd-pop-halftone" />
+      <Blob
+        className="h-[24rem] w-[24rem] mix-blend-screen"
+        style={{
+          top: '30%', right: '-22%',
+          background: 'radial-gradient(circle, oklch(0.62 0.21 15 / 0.48), transparent 68%)',
+          ['--dx' as string]: '-10%', ['--dy' as string]: '10%', animationDuration: '30s',
+        }}
+      />
+      <div className="absolute inset-0 theme-grain opacity-[0.18] mix-blend-overlay" />
     </div>
   );
 }
 
 export default function ThemeBackdrop({ theme }: { theme: Exclude<ThemeId, 'auto'> }) {
   if (theme === 'aurora') return <AuroraBackdrop />;
+  if (theme === 'glacier') return <GlacierBackdrop />;
+  if (theme === 'sunset') return <SunsetBackdrop />;
   if (theme === 'kraft') return <KraftBackdrop />;
-  if (theme === 'pop') return <PopBackdrop />;
   return <RadarBackdrop />;
 }

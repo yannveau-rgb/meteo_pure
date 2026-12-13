@@ -29,7 +29,7 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
         id="vigilance-widget"
         onClick={() => setIsOpen(true)}
         aria-haspopup="dialog"
-        className="card w-full text-left flex flex-col justify-between cursor-pointer transition-all duration-300 hover:brightness-105 hover:scale-[1.02] active:scale-95 min-h-40 focus:outline-none focus:ring-2 focus:ring-sky-400/60"
+        className="card w-full text-left flex flex-col justify-between cursor-pointer transition-all duration-300 hover:brightness-110 active:scale-[0.98] min-h-40 focus:outline-none focus:ring-2 focus:ring-sky-400/60"
       >
         <div className="flex justify-between items-center text-[11px] text-white/65 uppercase tracking-widest leading-none select-none w-full">
           <span className="whitespace-nowrap">Vigilance</span>

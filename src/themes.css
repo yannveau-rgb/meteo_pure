@@ -270,55 +270,144 @@ html[data-theme='kraft'] .bg-white\/95 {
 }
 
 /* ---------------------------------------------------------------------------
-   Pop Party : dégradé rose-orange-jaune, cartes violet profond à bord jaune et
-   ombre dure décalée. Le texte reste blanc, sur violet, donc lisible partout.
---------------------------------------------------------------------------- */
-@keyframes popFloat {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 8px -14px; }
+   Givre alpin : thème clair haute lisibilité, verre glacé et bleu d'altitude.
+   --------------------------------------------------------------------------- */
+html[data-theme='glacier'] {
+  color-scheme: light;
+  --t-accent: #0284c7;
+  --t-on-accent: #ffffff;
+  --t-card-bg: rgba(255, 255, 255, 0.72);
+  --t-card-border: rgba(15, 37, 64, 0.14);
+  --t-card-shadow: 0 8px 24px rgba(15, 37, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --t-tile-bg: rgba(15, 37, 64, 0.055);
+  --t-tile-border: rgba(15, 37, 64, 0.11);
+  --t-kicker: #0369a1;
+  --t-meta: rgba(15, 37, 64, 0.64);
+  --t-chip-bg: rgba(255, 255, 255, 0.62);
+  --t-chip-border: rgba(15, 37, 64, 0.15);
+  --t-chip-fg: #0f2540;
+  --t-seg-bg: rgba(15, 37, 64, 0.08);
+  --t-seg-border: rgba(15, 37, 64, 0.14);
+  --t-seg-fg: rgba(15, 37, 64, 0.72);
+  --t-row-hover: rgba(2, 132, 199, 0.09);
+  --t-row-selected: rgba(2, 132, 199, 0.14);
+  --t-focus: rgba(2, 132, 199, 0.9);
+  /* L'encre ardoise remplace le blanc sur fond clair. */
+  --tc-white: #0f2540;
+  --tc-black: #385878;
+  --tc-slate-100: #0f2540;
+  --tc-slate-200: #1e3a5f;
+  --tc-slate-300: #385878;
+  --tc-slate-400: #4c6c8c;
+  --tc-sky-100: #075985;
+  --tc-sky-200: #0369a1;
+  --tc-sky-300: #0284c7;
+  --tc-sky-400: #0284c7;
+  --tc-sky-500: #0369a1;
+  --tc-sky-600: #075985;
+  --tc-amber-100: #78350f;
+  --tc-amber-200: #92400e;
+  --tc-amber-300: #b45309;
+  --tc-amber-400: #d97706;
+  --tc-emerald-100: #064e3b;
+  --tc-emerald-200: #065f46;
+  --tc-emerald-300: #047857;
+  --tc-emerald-400: #059669;
+  --tc-rose-100: #881337;
+  --tc-rose-200: #9f1239;
+  --tc-rose-300: #be123c;
+  --tc-rose-400: #e11d48;
+  --tc-red-100: #7f1d1d;
+  --tc-red-200: #991b1b;
+  --tc-red-300: #b91c1c;
+  --tc-red-400: #dc2626;
+  --tc-orange-100: #7c2d12;
+  --tc-orange-300: #c2410c;
+  --tc-indigo-100: #312e81;
+  --tc-indigo-200: #3730a3;
+  --tc-indigo-300: #4338ca;
+  --tc-indigo-400: #4f46e5;
+  --tc-yellow-100: #713f12;
+  --tc-yellow-300: #a16207;
+  --tc-green-300: #047857;
+  --tc-lime-300: #4d7c0f;
+  --tc-violet-300: #6d28d9;
+  --tc-fuchsia-300: #a21caf;
+  --tc-cyan-300: #0e7490;
+  --tc-blue-200: #1d4ed8;
 }
 
-html[data-theme='pop'] {
+html[data-theme='glacier'] .header-shadow { text-shadow: none; }
+
+html[data-theme='glacier'] #tab-navigation-panel {
+  background: rgba(244, 250, 255, 0.84);
+  border-color: rgba(15, 37, 64, 0.14);
+  box-shadow: 0 8px 24px rgba(15, 37, 64, 0.12);
+}
+
+html[data-theme='glacier'] [role='switch'][aria-checked='true'] > div {
+  background: #ffffff;
+}
+
+html[data-theme='glacier'] [class*='bg-[#06102b]'],
+html[data-theme='glacier'] [class*='bg-slate-900'],
+html[data-theme='glacier'] [class*='bg-slate-800'],
+html[data-theme='glacier'] .bg-white\/95 {
+  background-color: rgba(244, 250, 255, 0.96);
+}
+
+html[data-theme='glacier'] .lucide-sun { color: #d97706 !important; fill: rgba(217, 119, 6, 0.16) !important; }
+html[data-theme='glacier'] .lucide-moon { color: #4338ca !important; fill: rgba(67, 56, 202, 0.12) !important; }
+html[data-theme='glacier'] .lucide-cloud,
+html[data-theme='glacier'] .lucide-cloud-sun path:last-child,
+html[data-theme='glacier'] .lucide-cloud-moon path:last-child,
+html[data-theme='glacier'] .lucide-cloud-rain path:first-of-type,
+html[data-theme='glacier'] .lucide-cloud-drizzle path:first-of-type,
+html[data-theme='glacier'] .lucide-cloud-snow path:first-of-type,
+html[data-theme='glacier'] .lucide-cloud-fog path:first-of-type,
+html[data-theme='glacier'] .lucide-cloud-lightning path:nth-child(1) { stroke: #476282 !important; fill: rgba(71, 98, 130, 0.12) !important; }
+html[data-theme='glacier'] .lucide-cloud-sun circle,
+html[data-theme='glacier'] .lucide-cloud-sun path:not(:last-child) { stroke: #d97706 !important; }
+html[data-theme='glacier'] .lucide-cloud-moon path:not(:last-child) { stroke: #4338ca !important; }
+html[data-theme='glacier'] .lucide-cloud-rain path:not(:first-of-type),
+html[data-theme='glacier'] .lucide-cloud-drizzle path:not(:first-of-type),
+html[data-theme='glacier'] .lucide-cloud-drizzle line { stroke: #0284c7 !important; }
+html[data-theme='glacier'] .lucide-cloud-snow path:not(:first-of-type),
+html[data-theme='glacier'] .lucide-cloud-snow line { stroke: #0369a1 !important; }
+html[data-theme='glacier'] .lucide-cloud-fog path:not(:first-of-type),
+html[data-theme='glacier'] .lucide-cloud-fog line { stroke: #64748b !important; }
+html[data-theme='glacier'] .lucide-cloud-lightning polygon,
+html[data-theme='glacier'] .lucide-cloud-lightning path:last-child { stroke: #d97706 !important; fill: #d97706 !important; }
+
+/* ---------------------------------------------------------------------------
+   Heure dorée : crépuscule ambré et indigo profond, verre fumé chaud.
+   --------------------------------------------------------------------------- */
+html[data-theme='sunset'] {
   color-scheme: dark;
-  --t-accent: #ffe14d;
-  --t-on-accent: #2a0a4a;
-  --t-card-bg: rgba(48, 14, 96, 0.9);
-  --t-card-border: #ffe14d;
-  --t-card-shadow: 5px 5px 0 #1b0a3a;
-  --t-tile-bg: rgba(255, 255, 255, 0.1);
-  --t-tile-border: rgba(45, 226, 230, 0.55);
-  --t-kicker: #ffe14d;
-  --t-meta: rgba(255, 240, 255, 0.78);
-  --t-chip-bg: rgba(48, 14, 96, 0.85);
-  --t-chip-border: #2de2e6;
-  --t-chip-fg: #ffffff;
-  --t-seg-bg: rgba(27, 10, 58, 0.85);
-  --t-seg-border: #ffe14d;
-  --t-seg-fg: rgba(255, 255, 255, 0.78);
-  --t-row-hover: rgba(255, 225, 77, 0.14);
-  --t-row-selected: rgba(255, 61, 139, 0.35);
-  --t-focus: #2de2e6;
-  --tc-sky-100: #fff9d6;
-  --tc-sky-200: #fff3a8;
-  --tc-sky-300: #ffe14d;
-  --tc-sky-400: #2de2e6;
-  --tc-sky-500: #ff3d8b;
-  --tc-sky-600: #e0287a;
-}
-
-html[data-theme='pop'] .card,
-html[data-theme='pop'] .glass-premium {
-  border-width: 2px;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-html[data-theme='pop'] #tab-navigation-panel {
-  background: rgba(27, 10, 58, 0.92);
-  border: 2px solid #ffe14d;
-  box-shadow: 4px 4px 0 #1b0a3a;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .theme-pop-shape { animation: none !important; }
+  --t-accent: #ffb36b;
+  --t-on-accent: #241022;
+  --t-card-bg: rgba(34, 18, 42, 0.54);
+  --t-card-border: rgba(255, 179, 107, 0.24);
+  --t-card-shadow: 0 8px 24px rgba(14, 6, 22, 0.45), inset 0 1px 0 rgba(255, 224, 190, 0.1);
+  --t-tile-bg: rgba(255, 232, 214, 0.07);
+  --t-tile-border: rgba(255, 179, 107, 0.16);
+  --t-kicker: #ffd09b;
+  --t-meta: rgba(255, 236, 222, 0.68);
+  --t-chip-bg: rgba(255, 179, 107, 0.14);
+  --t-chip-border: rgba(255, 179, 107, 0.28);
+  --t-chip-fg: #fff3ea;
+  --t-seg-bg: rgba(16, 8, 24, 0.48);
+  --t-seg-border: rgba(255, 179, 107, 0.22);
+  --t-seg-fg: rgba(255, 236, 222, 0.72);
+  --t-row-hover: rgba(255, 179, 107, 0.1);
+  --t-row-selected: rgba(255, 179, 107, 0.16);
+  --t-focus: rgba(255, 179, 107, 0.95);
+  --tc-sky-100: #fff3e6;
+  --tc-sky-200: #ffe0c2;
+  --tc-sky-300: #ffc48c;
+  --tc-sky-400: #ff9e5e;
+  --tc-sky-500: #f27c4c;
+  --tc-sky-600: #d95f3b;
+  --tc-indigo-300: #d4b8ff;
+  --tc-indigo-400: #b692f6;
 }

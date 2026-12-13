@@ -723,7 +723,7 @@ export default function App() {
         )}
 
         {/* VIEW ROUTER (MAIN BODY AREA) */}
-        <div id="main-content" className="flex-1 min-h-0 flex flex-col relative z-10 overflow-y-auto overscroll-y-contain no-scrollbar">
+        <div id="main-content" className="flex-1 min-h-0 -mx-3 px-3 sm:-mx-4 sm:px-4 flex flex-col relative z-10 overflow-y-auto overscroll-y-contain no-scrollbar">
           <AnimatePresence mode="wait">
             
             {/* SCREEN 1: UNIFIED METEO VIEW (HERO + HOURLY + 7-DAY & DETAILS ON ONE PAGE) */}

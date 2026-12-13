@@ -42,7 +42,8 @@
         try {
           // Thème choisi : posé avant le premier rendu pour éviter un flash de l'ancien.
           var th = localStorage.getItem('meteo_pure_theme');
-          var themeColors = { aurora: '#0b1020', kraft: '#f2e8d5', radar: '#030a06', pop: '#ff3d8b' };
+          if (th === 'pop') th = 'sunset';
+          var themeColors = { aurora: '#0b1020', glacier: '#e6f2fb', sunset: '#1a1638', kraft: '#f2e8d5', radar: '#030a06' };
           var initialColor = '#3878cf';
           if (th && themeColors[th]) {
             document.documentElement.setAttribute('data-theme', th);
