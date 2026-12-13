@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Leaf, CloudSun, MapPin, Sparkles, Sunrise, Sunset, Loader2 } from 'lucide-react';
+import { Leaf, CloudSun, MapPin, Sparkles, Sunrise, Sunset, Loader2, Droplets, Sun } from 'lucide-react';
 import { WeatherData, Commune } from '../../types';
 import { getWeatherUI, isNightTime, calculateCurrentUv } from '../../utils/weatherUtils';
 import { getAqiBand } from '../../utils/airQuality';
@@ -55,12 +55,10 @@ export default function PureWeatherHero({
   const conditionDesc = weatherUI.label;
   const WeatherConditionIcon = weatherUI.icon;
   
-  // High and low for today, plus tomorrow's high for the editorial summary
+  // High and low for today
   const todayDaily = weather.daily[0];
-  const tomorrowDaily = weather.daily[1];
   const maxTemp = todayDaily ? Math.round(todayDaily.tempMax) : Math.round(temp + 3);
   const minTemp = todayDaily ? Math.round(todayDaily.tempMin) : Math.round(temp - 4);
-  const tomorrowMaxTemp = tomorrowDaily ? Math.round(tomorrowDaily.tempMax) : maxTemp;
   const humidity = weather.current.humidity ?? todayDaily?.humidity;
   const uvIndex =
     weather.current.uvIndex ??
@@ -72,26 +70,6 @@ export default function PureWeatherHero({
     () => getDaylightInfo(weather.latitude, weather.longitude, 0, weather.sunrise, weather.sunset),
     [weather.latitude, weather.longitude, weather.sunrise, weather.sunset]
   );
-
-  // Editorial natural summary text
-  const editorialText = (() => {
-    if (mode === 'aqi') {
-      return airQualityIndex === undefined
-        ? "Indice qualité de l'air indisponible"
-        : `Qualité de l'air ${airQualityLabel?.toLowerCase() || '—'} sur la commune`;
-    }
-    const code = weather.current.weatherCode;
-    if (code === 3) return "Ciel actuellement couvert et feutré";
-    if (code === 45 || code === 48) {
-      return isNight ? "Brouillard nocturne et visibilité réduite" : "Brouillard et visibilité limitée";
-    }
-    if ([51, 53, 55].includes(code)) return "Bruine fine en cours sur la commune";
-    if ([56, 57, 66, 67].includes(code)) return "Risque de pluie verglaçante, prudence";
-    if ([61, 63, 65, 80, 81, 82].includes(code)) return "Pluie en cours sur la commune";
-    if ([71, 73, 75, 77, 85, 86].includes(code)) return "Chutes de neige en cours sur la commune";
-    if ([95, 96, 99].includes(code)) return "Risque d'orage et atmosphère électrique";
-    return `Ce soir autour de ${minTemp}°C, demain atteindra ${tomorrowMaxTemp}°C`;
-  })();
 
   const handleScrollToDaylight = () => {
     if (onOpenDaylight) {
@@ -153,34 +131,24 @@ export default function PureWeatherHero({
         )}
       </div>
 
-      {/* Editorial Contextual Summary Headline */}
-      <div className="mt-2.5 sm:mt-3 min-h-[2.75rem] flex items-start">
-        <h2
-          key={editorialText}
-          className="text-[21px] sm:text-[25px] font-normal tracking-tight text-white leading-snug drop-shadow-sm max-w-sm transition-opacity duration-300"
-        >
-          {editorialText}
-        </h2>
-      </div>
-
       {/* Lower Section: Giant Temperature + Prominent Daylight Gain/Loss Pill */}
-      <div className="relative mt-2">
+      <div className="relative mt-3 sm:mt-4">
         <div className="flex items-end justify-between gap-2">
           {/* Left: Giant Temperature (or AQI index when AQI mode is active) */}
-          {mode === 'aqi' && airQualityIndex !== undefined ? (
+          {mode === 'aqi' ? (
             <div className="flex items-baseline gap-2">
               <span
                 id="main-temp"
                 className="text-[68px] sm:text-[84px] font-extralight tracking-tighter leading-none text-white select-none drop-shadow-md transition-all duration-200 tabular-figures"
               >
-                {Math.round(airQualityIndex)}
+                {airQualityIndex !== undefined ? Math.round(airQualityIndex) : '—'}
               </span>
               <div className="flex flex-col leading-tight pb-1">
                 <span className="text-sm font-bold uppercase tracking-wider text-emerald-300">
-                  {airQualityLabel || getAqiBand(airQualityIndex).label}
+                  {airQualityIndex !== undefined ? (airQualityLabel || getAqiBand(airQualityIndex).label) : 'Indisponible'}
                 </span>
                 <span className="text-[11px] font-medium text-white/65">
-                  Indice EAQI
+                  EAQI
                 </span>
               </div>
             </div>
@@ -220,7 +188,7 @@ export default function PureWeatherHero({
               </span>
             </div>
             <div className="text-[11px] text-white/60 font-medium tabular-figures">
-              Journée <strong className="text-white/85">{daylight.dayLengthFormatted}</strong>
+              <strong className="text-white/85">{daylight.dayLengthFormatted}</strong>
               {' · '}
               <span className={daylight.isGaining ? 'text-emerald-300/80' : 'text-amber-300/80'}>
                 {daylight.shortDeltaLabel}
@@ -239,22 +207,28 @@ export default function PureWeatherHero({
         </div>
 
         {/* Sub-metrics: High, Low, Humidity, UV */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-white/75 text-[12px] font-normal mt-0.5 tracking-tight">
-          <span>Max {maxTemp}°</span>
-          <span>Min {minTemp}°</span>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-white/75 text-[12px] font-medium mt-1 tracking-tight tabular-figures">
+          <span>↑{maxTemp}° ↓{minTemp}°</span>
           <span className="text-white/30">•</span>
-          <span>Humidité {humidity !== undefined ? `${humidity}%` : '—'}</span>
+          <span className="inline-flex items-center gap-1">
+            <Droplets className="w-3 h-3 text-sky-300/80" />
+            {humidity !== undefined ? `${humidity}%` : '—'}
+          </span>
           <span className="text-white/30">•</span>
-          <span>UV {uvIndex ?? '—'}</span>
+          <span className="inline-flex items-center gap-1">
+            <Sun className="w-3 h-3 text-amber-300/80" />
+            UV {uvIndex ?? '—'}
+          </span>
           {weather.current.observed && (
             <InfoBadge
-              className="pill !py-0 !px-2 !text-[10px] !bg-emerald-400/20 !border-emerald-400/30 !text-emerald-200"
+              className="pill !py-0 !px-2 !text-[10px] !bg-emerald-400/20 !border-emerald-400/30 !text-emerald-200 inline-flex items-center gap-1"
               label={
                 `Relevé de la station ${weather.current.observed.station}, à ${weather.current.observed.distanceKm} km, mesuré à ${formatObservedTime(weather.current.observed.observedAt)}` +
                 (weather.current.observed.lapseCorrected ? `, ajusté de ${weather.current.observed.altitudeDeltaM} m de dénivelé` : '')
               }
             >
-              Station {weather.current.observed.distanceKm} km{formatObservedTime(weather.current.observed.observedAt) && ` · ${formatObservedTime(weather.current.observed.observedAt)}`}
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 inline-block" />
+              <span>{formatObservedTime(weather.current.observed.observedAt) || 'Station'}</span>
             </InfoBadge>
           )}
           {staleSince && (

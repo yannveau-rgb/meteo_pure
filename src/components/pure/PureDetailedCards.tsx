@@ -146,10 +146,10 @@ export default function PureDetailedCards({
           <SlidersHorizontal className="w-4 h-4 text-sky-300 shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-bold text-white">Plus de détails</p>
-            <p className="text-[11px] text-white/60 truncate">
-              Vent{weather.current.windSpeed !== undefined ? ` ${Math.round(weather.current.windSpeed)} km/h` : ''}
+            <p className="text-[11px] text-white/60 truncate tabular-figures">
+              {weather.current.windSpeed !== undefined ? `${Math.round(weather.current.windSpeed)} km/h` : '—'}
               {weather.current.pressure !== undefined ? ` · ${Math.round(weather.current.pressure)} hPa` : ''}
-              {' · Normales · Éphéméride & Lune'}
+              {` · ${moon.emoji}`}
             </p>
           </div>
         </div>
@@ -251,16 +251,15 @@ export default function PureDetailedCards({
                 </div>
                 <div className="min-w-0">
                   <p
-                    className={`text-[12px] font-semibold tracking-tight ${
+                    className={`text-[12px] font-semibold tracking-tight tabular-figures ${
                       daylight.isGaining ? 'text-emerald-200/90' : 'text-amber-200/90'
                     }`}
                   >
-                    {daylight.headline}
+                    {daylight.shortDeltaLabel}/j · {weeklySign}{daylight.weeklyDeltaMinutes} min / 7 j
                   </p>
                   <p className="text-[11px] text-white/60 mt-0.5 tabular-figures">
-                    Matin {formatSignedMin(daylight.morningDeltaMinutes)} · Soir {formatSignedMin(daylight.eveningDeltaMinutes)} · 7 j {weeklySign}{daylight.weeklyDeltaMinutes} min
+                    Matin {formatSignedMin(daylight.morningDeltaMinutes)} · Soir {formatSignedMin(daylight.eveningDeltaMinutes)}
                   </p>
-                  <p className="text-[11px] text-white/50 mt-0.5">{daylight.solsticeContext}</p>
                 </div>
               </div>
 

@@ -1,6 +1,7 @@
 ﻿import React from 'react';
 import { getLocalClimatology } from '../utils/climatology';
-import { Thermometer, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
+import { Thermometer, Info } from 'lucide-react';
+import InfoBadge from './ui/InfoBadge';
 
 interface ClimateComparisonProps {
   latitude: number;
@@ -23,27 +24,18 @@ function ClimateComparison({
   const statusConfig = {
     warmer: {
       color: "text-amber-300",
-      bgColor: "bg-amber-500/15 border-amber-500/25",
       badgeColor: "bg-red-500/20 text-red-200 border-red-500/35",
-      icon: <TrendingUp className="w-5 h-5 text-red-400" />,
       label: "Anomalie chaude",
-      gradient: "from-amber-400/20 to-red-500/10"
     },
     colder: {
       color: "text-sky-300",
-      bgColor: "bg-sky-500/15 border-sky-500/25",
       badgeColor: "bg-blue-500/20 text-blue-200 border-blue-500/35",
-      icon: <TrendingDown className="w-5 h-5 text-sky-400" />,
       label: "Anomalie froide",
-      gradient: "from-sky-400/20 to-blue-500/10"
     },
     normal: {
       color: "text-emerald-300",
-      bgColor: "bg-emerald-500/15 border-emerald-500/25",
       badgeColor: "bg-emerald-500/20 text-emerald-200 border-emerald-500/35",
-      icon: <Calendar className="w-5 h-5 text-emerald-400" />,
       label: "De saison",
-      gradient: "from-emerald-400/20 to-teal-500/10"
     }
   };
 
@@ -51,67 +43,76 @@ function ClimateComparison({
 
   // Helper safely format signed numbers
   const formatDiff = (diff: number) => {
-    return diff > 0 ? `+${diff.toFixed(1)}°C` : `${diff.toFixed(1)}°C`;
+    return diff > 0 ? `+${diff.toFixed(1)}°` : `${diff.toFixed(1)}°`;
   };
 
   return (
     <div 
       id="climatology-comparison-card"
-      className="card select-none text-white space-y-4"
+      className="card select-none text-white space-y-3"
     >
-      {/* Card Header title */}
-      <div className="flex justify-between items-center border-b border-white/10 pb-2.5">
-        <div className="flex items-center gap-1.5">
-          <Thermometer className="w-4 h-4 text-sky-300" />
-          <h3 className="text-xs font-bold uppercase tracking-wider text-sky-200">
-            Normales de Saison ({stats.monthName})
+      {/* Card Header title + concise status pill + info popover */}
+      <div className="flex justify-between items-center border-b border-white/10 pb-2.5 gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Thermometer className="w-4 h-4 text-sky-300 shrink-0" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-sky-200 truncate">
+            Normales · {stats.monthName}
           </h3>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentStatus.badgeColor}`}>
+            {currentStatus.label}
+          </span>
+          <InfoBadge
+            label="Écart moyen face aux normales 1991-2020, estimées d'après 5 stations de référence et corrigées de l'altitude. Indicatif."
+            className="text-white/55 hover:text-white/90 inline-flex items-center p-0.5"
+          >
+            <Info className="w-3.5 h-3.5" />
+          </InfoBadge>
         </div>
       </div>
 
       {/* Comparison Grid */}
       <div className="grid grid-cols-2 gap-3">
-        {/* Box 1: Température Minimale */}
+        {/* Box 1: Min */}
         <div className="tile flex flex-col justify-between">
-          <span className="text-[11px] text-white/65 font-medium">Température de nuit (Min)</span>
-          <div className="flex items-baseline gap-1.5 mt-1.5">
-            <span className="text-xl font-extrabold tabular-figures">{Math.round(currentMin * 10) / 10}°C</span>
-            <span className="text-[11px] text-white/60">actuel</span>
+          <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">Min</span>
+          <div className="flex items-baseline gap-1.5 mt-1">
+            <span className="text-xl font-extrabold tabular-figures">{Math.round(currentMin * 10) / 10}°</span>
           </div>
-          <div className="mt-2 pt-2 border-t border-white/5 flex justify-between items-center text-[11px]">
-            <span className="text-white/65">Habituel : {stats.normalMin}°C</span>
+          <div className="mt-1.5 pt-1.5 border-t border-white/5 flex justify-between items-center text-[11px] tabular-figures">
+            <span className="text-white/60">Norm. {stats.normalMin}°</span>
             <span className={`font-bold ${stats.deviationMin > 1.2 ? 'text-rose-300' : stats.deviationMin < -1.2 ? 'text-sky-300' : 'text-emerald-300'}`}>
-              {stats.deviationMin === 0 ? '±0' : formatDiff(stats.deviationMin)}
+              {stats.deviationMin === 0 ? '±0°' : formatDiff(stats.deviationMin)}
             </span>
           </div>
         </div>
 
-        {/* Box 2: Température Maximale */}
+        {/* Box 2: Max */}
         <div className="tile flex flex-col justify-between">
-          <span className="text-[11px] text-white/65 font-medium">Température de jour (Max)</span>
-          <div className="flex items-baseline gap-1.5 mt-1.5">
-            <span className="text-xl font-extrabold tabular-figures">{Math.round(currentMax * 10) / 10}°C</span>
-            <span className="text-[11px] text-white/60">actuel</span>
+          <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">Max</span>
+          <div className="flex items-baseline gap-1.5 mt-1">
+            <span className="text-xl font-extrabold tabular-figures">{Math.round(currentMax * 10) / 10}°</span>
           </div>
-          <div className="mt-2 pt-2 border-t border-white/5 flex justify-between items-center text-[11px]">
-            <span className="text-white/65">Habituel : {stats.normalMax}°C</span>
+          <div className="mt-1.5 pt-1.5 border-t border-white/5 flex justify-between items-center text-[11px] tabular-figures">
+            <span className="text-white/60">Norm. {stats.normalMax}°</span>
             <span className={`font-bold ${stats.deviationMax > 1.2 ? 'text-rose-300' : stats.deviationMax < -1.2 ? 'text-sky-300' : 'text-emerald-300'}`}>
-              {stats.deviationMax === 0 ? '±0' : formatDiff(stats.deviationMax)}
+              {stats.deviationMax === 0 ? '±0°' : formatDiff(stats.deviationMax)}
             </span>
           </div>
         </div>
       </div>
 
       {/* Visual Slide Gauge Comparative Scale */}
-      <div className="bg-slate-900/40 p-3 rounded-2xl border border-white/5 space-y-2">
-        <div className="flex justify-between items-center text-[11px] text-white/50 uppercase font-extrabold">
-          <span>Inférieur</span>
-          <span className={currentStatus.color}>Conforme</span>
-          <span>Supérieur</span>
+      <div className="bg-slate-900/40 p-2.5 rounded-2xl border border-white/5 space-y-2">
+        <div className="flex justify-between items-center text-[10px] text-white/50 uppercase font-extrabold">
+          <span>Froid</span>
+          <span className={currentStatus.color}>Normal</span>
+          <span>Chaud</span>
         </div>
 
         {/* The slider gutter */}
-        <div className="relative h-2 rounded-full bg-white/10 overflow-visible mt-2">
+        <div className="relative h-2 rounded-full bg-white/10 overflow-visible">
           {/* Historical normal range backdrop */}
           <div className="absolute left-[30%] right-[30%] h-full bg-emerald-400/25 rounded-full" />
           
@@ -128,22 +129,6 @@ function ClimateComparison({
           >
             <div className="w-1.5 h-1.5 rounded-full bg-slate-900" />
           </div>
-        </div>
-        <div className="text-[11px] text-white/60 text-center select-none pt-0.5">
-          Aide de lecture : le point marque l'écart moyen face aux normales 1991-2020, estimées d'après 5 stations de référence et corrigées de l'altitude. Indicatif.
-        </div>
-      </div>
-
-      {/* Summary textual alert box */}
-      <div className={`p-3 rounded-2xl border text-[11px] leading-relaxed flex items-start gap-2.5 ${currentStatus.bgColor}`}>
-        <div className="mt-0.5">{currentStatus.icon}</div>
-        <div className="space-y-0.5">
-          <strong className={`block text-xs font-bold uppercase tracking-wider ${currentStatus.color}`}>
-            {currentStatus.label}
-          </strong>
-          <span className="font-medium text-white/90">
-            {stats.comparisonText}
-          </span>
         </div>
       </div>
     </div>

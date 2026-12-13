@@ -17,6 +17,10 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
   const modalRef = useModalA11y(isOpen, () => setIsOpen(false));
 
   const activeColor = getLevelStyle(vigilance.globalLevel);
+  const levelRank = { red: 3, orange: 2, yellow: 1, green: 0 } as const;
+  const topCategory = vigilance.categories
+    .filter((c) => c.level !== 'green')
+    .sort((a, b) => levelRank[b.level] - levelRank[a.level])[0];
 
   return (
     <>
@@ -42,8 +46,8 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
           <span className={`text-2xl sm:text-3xl font-black tracking-wide drop-shadow-[0_2px_10px_rgba(255,255,255,0.1)] ${activeColor.accentText}`}>
             {activeColor.label}
           </span>
-          <span className="text-[11px] font-semibold text-white/65 uppercase tracking-wider mt-1 whitespace-nowrap">
-            {vigilance.globalLevel !== 'green' ? 'Voir les détails' : 'Aucune alerte'}
+          <span className="text-[11px] font-semibold text-white/65 uppercase tracking-wider mt-1 whitespace-nowrap truncate max-w-full">
+            {vigilance.globalLevel !== 'green' ? (topCategory?.name || 'Détails') : 'RAS'}
           </span>
         </div>
       </button>

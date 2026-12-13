@@ -19,8 +19,8 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
     switch (intensity) {
       case 'heavy': return 'Forte pluie';
       case 'moderate': return 'Pluie modérée';
-      case 'light': return 'Pluie faible / Bruine';
-      default: return 'Pas de pluie';
+      case 'light': return 'Pluie faible';
+      default: return 'Sec';
     }
   };
 
@@ -33,13 +33,13 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
   }, 'none' as 'none' | 'light' | 'moderate' | 'heavy');
 
   const unavailable = rainData.length === 0;
+  const firstWet = rainData.find((item) => item.intensity !== 'none');
 
   const getSummaryMessage = () => {
-    if (unavailable) return 'Prévision indisponible';
-    if (maxIntensity === 'none') return 'Aucune pluie prévue';
-    if (maxIntensity === 'light') return 'Faibles bruines bientôt';
-    if (maxIntensity === 'moderate') return 'Averses modérées attendues';
-    return 'Fortes averses attendues';
+    if (unavailable) return 'Indisponible';
+    if (maxIntensity === 'none' || !firstWet) return 'Sec · 60 min';
+    if (firstWet.minutes === 0) return getIntensityLabel(maxIntensity);
+    return `Pluie dans ${firstWet.minutes} min`;
   };
 
   return (
@@ -49,7 +49,7 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
     >
       <div className="flex justify-between items-start gap-1 select-none">
         <span className="text-[11px] font-medium text-white/75 uppercase tracking-wide leading-tight">
-          Pluie dans l'heure
+          Pluie · 1h
         </span>
         {onOpenRadar && (
           <button
@@ -95,8 +95,8 @@ export default function RainForecast({ rainData, onOpenRadar }: RainForecastProp
               >
                 <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
               </svg>
-              <span className="text-[11px] text-white/65 font-bold leading-none tracking-tighter">
-                +{item.minutes}m
+              <span className="text-[11px] text-white/65 font-bold leading-none tracking-tighter tabular-figures">
+                {item.minutes}'
               </span>
             </div>
           </button>

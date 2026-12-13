@@ -22,9 +22,8 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
       {/* Title area */}
       <div className="flex justify-between items-center pb-2 border-b border-white/10 gap-2">
         <span className="kicker text-sky-200">
-          {dayName === 'Prochaines heures' ? 'Prochaines heures' : `Heure par heure — ${dayName}`}
+          {dayName === 'Prochaines heures' ? 'Prochaines heures' : dayName}
         </span>
-        {displayItems.length > 6 && <span className="meta whitespace-nowrap">(Défilez →)</span>}
       </div>
 
       {/* Sliding row of hourly slots */}
@@ -38,6 +37,13 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
           const isNight = isHourNight(h, sunrise, sunset);
           const weatherUI = getWeatherUI(hour.weatherCode, isNight);
           const WeatherIcon = weatherUI.icon;
+          const shortHour =
+            index === 0 && dayName === 'Prochaines heures'
+              ? 'Maint.'
+              : Number.isNaN(h)
+              ? hour.time
+              : `${h}h`;
+          const showRainProb = hour.precipitationProbability >= 30;
 
           return (
             <motion.div
@@ -46,7 +52,7 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: Math.min(index * 0.035, 0.5), ease: 'easeOut' }}
               whileTap={{ scale: 0.93 }}
-              className={`relative flex flex-col items-center justify-between h-24 min-w-[56px] py-1.5 rounded-2xl border shadow-sm transition-colors hover:bg-white/20 ${
+              className={`relative flex flex-col items-center justify-between h-[6.25rem] min-w-[54px] py-2 rounded-2xl border shadow-sm transition-colors hover:bg-white/20 ${
                 hour.stormRisk
                   ? 'bg-amber-500/15 border-amber-400/40'
                   : 'bg-white/10 border-white/15'
@@ -58,13 +64,18 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
               )}
 
               {/* Hour time */}
-              <span className="text-[11px] text-white/60 font-bold tabular-figures">
-                {hour.time}
+              <span className="text-[11px] text-white/65 font-bold tabular-figures">
+                {shortHour}
               </span>
 
-              {/* Climate Icon inside slot */}
-              <div>
+              {/* Climate Icon + optional rain % */}
+              <div className="flex flex-col items-center gap-0.5">
                 <WeatherIcon className={`w-5 h-5 ${weatherUI.colorClass}`} />
+                {showRainProb && (
+                  <span className="text-[10px] font-bold text-sky-300 leading-none tabular-figures">
+                    {Math.round(hour.precipitationProbability)}%
+                  </span>
+                )}
               </div>
 
               {/* Hour Temp */}
