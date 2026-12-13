@@ -52,16 +52,18 @@ export function skyCodeFromCloudCover(
 }
 
 /**
- * Computes a representative weather code for a 24h day forecast.
+ * Computes a representative weather code for a day's list card from its daytime
+ * hourly forecast so the daily icon matches what the user sees hour by hour:
  *
- * Ensures full consistency between the daily card icon and the hourly forecast:
- * 1. Priority to Storm (95) if storm is predicted in any model and confirmed by hourly data or high rain prob (>= 35%).
- * 2. Priority to Snow if snow hours are present, or daily snow code with measurable precipitation (>= 0.2mm).
- * 3. Priority to Freezing Rain (56, 57, 66, 67) if present.
- * 4. Priority to Rain if rain hours are present (picking the most frequent/intense code), or daily rain code with measurable precipitation (>= 0.2mm).
- * 5. Priority to Fog (45, 48) if significant fog hours are present on a dry day.
- * 6. If no measurable precipitation (totalPrecip < 0.2mm and dayPrecipSum < 0.2mm) and no rain hours,
- *    demote to dominant daytime sky (Soleil, Peu nuageux, Éclaircies, Couvert) — breaking ties toward the cloudier sky.
+ * 1. Priority to Thunderstorm (95, 96, 99) only when present in daytime hours.
+ * 2. Priority to Freezing Rain (56, 57, 66, 67) if present in daytime hours.
+ * 3. Priority to Snow (71–77, 85, 86) when present over >= 2 daytime hours or >= 1h with >= 0.3 mm.
+ * 4. Priority to Rain/Drizzle/Showers only when sustained (>= 25% of daytime hours, min 2h on a full day,
+ *    with >= 0.5 mm daytime precip) or a heavy episode (>= 2h heavy with >= 3 mm, or >= 5 mm total),
+ *    so an isolated 30-min/1h shower or nighttime-only rain never makes a sunny day look rainy.
+ * 5. Priority to Fog (45, 48) only when persistent (>= 35% of daytime hours, min 2h).
+ * 6. Representative daytime sky (0=Soleil, 1=Peu nuageux, 2=Éclaircies, 3=Couvert) via rounded mean
+ *    over daytime hours (any brief rain/fog below thresholds counts as cloudy 3).
  */
 export function computeRepresentativeDailyCode(params: {
   apiDailyCode: number;
@@ -69,10 +71,12 @@ export function computeRepresentativeDailyCode(params: {
   fallbackDailyCode?: number;
   dayPrecipSum?: number;
 }): number {
-  const { apiDailyCode, daytimeHours, fallbackDailyCode = 0, dayPrecipSum = 0 } = params;
+  const { apiDailyCode, daytimeHours } = params;
   if (!daytimeHours || daytimeHours.length === 0) {
     return apiDailyCode;
   }
+
+  const n = daytimeHours.length;
 
   const mostFrequentCode = (items: Array<{ weatherCode: number }>): number => {
     const freq = new Map<number, number>();
@@ -90,75 +94,66 @@ export function computeRepresentativeDailyCode(params: {
     return bestCode;
   };
 
-  // Priority 1: High-impact storm events
+  // Priority 1: Daytime thunderstorm
   const stormHours = daytimeHours.filter(h => h.weatherCode === 95 || h.weatherCode === 96 || h.weatherCode === 99);
-  const isStormInAnyModel = (apiDailyCode === 95 || apiDailyCode === 96 || apiDailyCode === 99 ||
-                             fallbackDailyCode === 95 || fallbackDailyCode === 96 || fallbackDailyCode === 99);
-  const maxRainProb = Math.max(...daytimeHours.map(h => h.precipitationProbability), 0);
-
-  if (isStormInAnyModel && (stormHours.length > 0 || maxRainProb >= 35)) {
-    return 95;
+  if (stormHours.length > 0) {
+    return mostFrequentCode(stormHours);
   }
 
-  // Priority 2: Snow
-  const hasDailySnowCode = (apiDailyCode >= 71 && apiDailyCode <= 77) || apiDailyCode === 85 || apiDailyCode === 86;
-  const snowHours = daytimeHours.filter(h =>
-    (h.weatherCode >= 71 && h.weatherCode <= 77) || h.weatherCode === 85 || h.weatherCode === 86
-  );
-
-  // Priority 3: Freezing rain
+  // Priority 2: Daytime freezing rain (safety hazard)
   const freezingRainHours = daytimeHours.filter(h =>
     h.weatherCode === 56 || h.weatherCode === 57 || h.weatherCode === 66 || h.weatherCode === 67
   );
-
-  // Priority 4: Rain/drizzle
-  const hasDailyRainCode = (apiDailyCode >= 50 && apiDailyCode <= 69) || (apiDailyCode >= 80 && apiDailyCode <= 84);
-  const heavyRainHours = daytimeHours.filter(h =>
-    (h.weatherCode === 63 || h.weatherCode === 65 || h.weatherCode === 81 || h.weatherCode === 82)
-  );
-  const lightRainHours = daytimeHours.filter(h =>
-    (h.weatherCode === 61 || h.weatherCode === 80 || h.weatherCode === 51 || h.weatherCode === 53 || h.weatherCode === 55)
-  );
-
-  const totalPrecip = daytimeHours.reduce((sum, h) => sum + h.precipitation, 0);
-  const hasMeasurablePrecip = totalPrecip >= 0.2 || dayPrecipSum >= 0.2;
-
-  if (snowHours.length > 0) {
-    return mostFrequentCode(snowHours);
-  }
-  if (hasDailySnowCode && hasMeasurablePrecip) {
-    return apiDailyCode;
-  }
   if (freezingRainHours.length > 0) {
     return mostFrequentCode(freezingRainHours);
   }
-  if (heavyRainHours.length > 0) {
-    return mostFrequentCode(heavyRainHours);
-  }
-  if (lightRainHours.length > 0 && (hasMeasurablePrecip || lightRainHours.length >= 2)) {
-    return mostFrequentCode(lightRainHours);
-  }
-  if (hasDailyRainCode && hasMeasurablePrecip) {
-    return apiDailyCode;
+
+  const daytimePrecip = daytimeHours.reduce((sum, h) => sum + h.precipitation, 0);
+
+  // Priority 3: Daytime snow
+  const snowHours = daytimeHours.filter(h =>
+    (h.weatherCode >= 71 && h.weatherCode <= 77) || h.weatherCode === 85 || h.weatherCode === 86
+  );
+  if (snowHours.length >= 2 || (snowHours.length >= 1 && daytimePrecip >= 0.3)) {
+    return mostFrequentCode(snowHours);
   }
 
-  // Priority 5: Fog when persistent over daytime hours
+  // Priority 4: Sustained daytime rain/drizzle/showers or heavy downpour
+  const heavyRainHours = daytimeHours.filter(h =>
+    h.weatherCode === 63 || h.weatherCode === 65 || h.weatherCode === 81 || h.weatherCode === 82
+  );
+  const lightRainHours = daytimeHours.filter(h =>
+    h.weatherCode === 61 || h.weatherCode === 80 || h.weatherCode === 51 || h.weatherCode === 53 || h.weatherCode === 55
+  );
+  const rainHours = [...heavyRainHours, ...lightRainHours];
+
+  const minRainHours = n >= 5 ? Math.max(2, Math.ceil(n * 0.25)) : 1;
+  const sustainedRain = rainHours.length >= minRainHours && daytimePrecip >= 0.5;
+  const heavyEpisode =
+    (heavyRainHours.length >= 2 && daytimePrecip >= 3.0) ||
+    (rainHours.length >= 1 && daytimePrecip >= 5.0);
+
+  if (sustainedRain || heavyEpisode) {
+    if (
+      heavyRainHours.length >= 2 ||
+      (heavyRainHours.length > 0 && heavyRainHours.length >= rainHours.length / 2)
+    ) {
+      return mostFrequentCode(heavyRainHours);
+    }
+    return mostFrequentCode(rainHours);
+  }
+
+  // Priority 5: Persistent daytime fog (>= 35% of daytime hours, min 2h)
   const fogHours = daytimeHours.filter(h => h.weatherCode === 45 || h.weatherCode === 48);
-  if (fogHours.length >= 2 || fogHours.length >= Math.ceil(daytimeHours.length * 0.25)) {
-    return fogHours[0].weatherCode;
+  const minFogHours = Math.max(2, Math.ceil(n * 0.35));
+  if (fogHours.length >= minFogHours) {
+    return mostFrequentCode(fogHours);
   }
 
-  // Dry day or negligible virga/trace:
-  // Daytime hourly codes are already derived from cloud cover and filtered for false drizzle.
-  // The day's icon is the dominant sky over daytime hours (0=Soleil, 1=Peu nuageux, 2=Éclaircies, 3=Couvert).
-  // Ties break toward the cloudier sky (`lastIndexOf`) to avoid over-optimistic sun icons.
-  const counts = [0, 1, 2, 3].map(c => daytimeHours.filter(h => h.weatherCode === c).length);
-  const maxCount = Math.max(...counts);
-  if (maxCount > 0) {
-    return counts.lastIndexOf(maxCount);
-  }
-
-  return daytimeHours[0]?.weatherCode ?? apiDailyCode;
+  // Priority 6: Representative daytime sky via rounded mean (0=Soleil, 1=Peu nuageux, 2=Éclaircies, 3=Couvert).
+  // Brief isolated rain/fog hours below thresholds count as cloudy (3).
+  const skySum = daytimeHours.reduce((sum, h) => sum + (h.weatherCode <= 3 ? h.weatherCode : 3), 0);
+  return Math.min(3, Math.max(0, Math.round(skySum / n)));
 }
 
 // Météo-France returns precipitation_probability as null for all 240 hours on
@@ -665,7 +660,7 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       const cloud = hourlyConsensusCloud(idx);
       const hLowCloud = data.hourly?.cloud_cover_low?.[idx] ?? fallbackData?.hourly?.cloud_cover_low?.[idx];
       const hMidCloud = data.hourly?.cloud_cover_mid?.[idx] ?? fallbackData?.hourly?.cloud_cover_mid?.[idx];
-      if ((code >= 50 && code <= 59) || (code >= 60 && code <= 69)) {
+      if ((code >= 50 && code <= 69) || (code >= 80 && code <= 82)) {
         if (precip === 0) {
           code = skyCodeFromCloudCover(cloud, 3, hLowCloud, hMidCloud);
         }

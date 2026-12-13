@@ -231,12 +231,18 @@ describe('computeRepresentativeDailyCode', () => {
     expect(computeRepresentativeDailyCode({ apiDailyCode: 66, daytimeHours, dayPrecipSum: 0.5 })).toBe(66);
   });
 
-  it('breaks dry-sky ties toward the cloudier sky rather than optimistically showing sun', () => {
-    const daytimeHours = [
+  it('computes balanced sky for half-sun/half-overcast (2=Éclaircies) and breaks closer ties toward cloudier sky (3=Couvert)', () => {
+    const halfAndHalf = [
       { weatherCode: 0, precipitation: 0, precipitationProbability: 0 },
       { weatherCode: 3, precipitation: 0, precipitationProbability: 0 },
     ];
-    expect(computeRepresentativeDailyCode({ apiDailyCode: 0, daytimeHours, dayPrecipSum: 0 })).toBe(3);
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 0, daytimeHours: halfAndHalf, dayPrecipSum: 0 })).toBe(2);
+
+    const cloudyTie = [
+      { weatherCode: 2, precipitation: 0, precipitationProbability: 0 },
+      { weatherCode: 3, precipitation: 0, precipitationProbability: 0 },
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 2, daytimeHours: cloudyTie, dayPrecipSum: 0 })).toBe(3);
   });
 
   it('ignores a single trace drizzle hour (< 0.2 mm) on an otherwise sunny day', () => {
@@ -246,7 +252,85 @@ describe('computeRepresentativeDailyCode', () => {
       { weatherCode: 51, precipitation: 0.1, precipitationProbability: 30 },
       { weatherCode: 0, precipitation: 0, precipitationProbability: 5 },
     ];
-    expect(computeRepresentativeDailyCode({ apiDailyCode: 51, daytimeHours, dayPrecipSum: 0.1 })).toBe(0);
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 51, daytimeHours, dayPrecipSum: 0.1 })).toBe(1);
+  });
+
+  it('does not show a rain icon for an isolated 1h rain in a 12h sunny/partly cloudy day', () => {
+    const daytimeHours = [
+      ...Array.from({ length: 11 }, () => ({ weatherCode: 0, precipitation: 0, precipitationProbability: 10 })),
+      { weatherCode: 61, precipitation: 0.8, precipitationProbability: 70 },
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 61, daytimeHours, dayPrecipSum: 0.8 })).toBe(0);
+  });
+
+  it('does not show a rain icon for two brief light showers in a 14h sunny day', () => {
+    const daytimeHours = [
+      ...Array.from({ length: 12 }, () => ({ weatherCode: 0, precipitation: 0, precipitationProbability: 15 })),
+      { weatherCode: 80, precipitation: 0.4, precipitationProbability: 50 },
+      { weatherCode: 80, precipitation: 0.4, precipitationProbability: 50 },
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 80, daytimeHours, dayPrecipSum: 0.8 })).toBe(0);
+  });
+
+  it('ignores nighttime-only rain when 100% of daytime hours are dry and sunny', () => {
+    const daytimeHours = Array.from({ length: 12 }, () => ({
+      weatherCode: 0,
+      precipitation: 0,
+      precipitationProbability: 10,
+    }));
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 61, daytimeHours, dayPrecipSum: 2.5 })).toBe(0);
+  });
+
+  it('does not show a thunderstorm icon for nighttime-only storm when daytime hours are dry', () => {
+    const daytimeHours = Array.from({ length: 12 }, () => ({
+      weatherCode: 1,
+      precipitation: 0,
+      precipitationProbability: 40,
+    }));
+    expect(
+      computeRepresentativeDailyCode({
+        apiDailyCode: 1,
+        fallbackDailyCode: 95,
+        daytimeHours,
+        dayPrecipSum: 0,
+      })
+    ).toBe(1);
+  });
+
+  it('shows a rain icon on a genuinely rainy day (4h of light rain in a 12h day, 2.4 mm)', () => {
+    const daytimeHours = [
+      ...Array.from({ length: 8 }, () => ({ weatherCode: 3, precipitation: 0, precipitationProbability: 30 })),
+      ...Array.from({ length: 4 }, () => ({ weatherCode: 61, precipitation: 0.6, precipitationProbability: 80 })),
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 61, daytimeHours, dayPrecipSum: 2.4 })).toBe(61);
+  });
+
+  it('shows a heavy rain icon for a short heavy downpour (2h of 63 totaling 6.0 mm in a 12h day)', () => {
+    const daytimeHours = [
+      ...Array.from({ length: 10 }, () => ({ weatherCode: 2, precipitation: 0, precipitationProbability: 20 })),
+      { weatherCode: 63, precipitation: 3.0, precipitationProbability: 90 },
+      { weatherCode: 63, precipitation: 3.0, precipitationProbability: 90 },
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 63, daytimeHours, dayPrecipSum: 6.0 })).toBe(63);
+  });
+
+  it('does not turn a sunny day with brief morning fog (2h of 45 + 10h of 0) into an all-day fog icon', () => {
+    const daytimeHours = [
+      { weatherCode: 45, precipitation: 0, precipitationProbability: 0 },
+      { weatherCode: 45, precipitation: 0, precipitationProbability: 0 },
+      ...Array.from({ length: 10 }, () => ({ weatherCode: 0, precipitation: 0, precipitationProbability: 0 })),
+    ];
+    expect(computeRepresentativeDailyCode({ apiDailyCode: 45, daytimeHours, dayPrecipSum: 0 })).toBe(1);
+  });
+
+  it('represents mixed sky (4h sun, 4h partly cloudy, 5h overcast) as a mixed sky instead of Couvert (3)', () => {
+    const daytimeHours = [
+      ...Array.from({ length: 4 }, () => ({ weatherCode: 0, precipitation: 0, precipitationProbability: 0 })),
+      ...Array.from({ length: 4 }, () => ({ weatherCode: 1, precipitation: 0, precipitationProbability: 0 })),
+      ...Array.from({ length: 5 }, () => ({ weatherCode: 3, precipitation: 0, precipitationProbability: 0 })),
+    ];
+    const result = computeRepresentativeDailyCode({ apiDailyCode: 3, daytimeHours, dayPrecipSum: 0 });
+    expect(result).toBe(1);
   });
 });
 
