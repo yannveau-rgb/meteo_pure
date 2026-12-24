@@ -465,7 +465,7 @@ Les panneaux d'onglets sortants restent montés à `opacity: 0`. Un test basé s
   (« il ne pleut plus » n'appelle aucune action et doublait chaque épisode).
   L'état reste suivi pour détecter le début du suivant.
 - **Heures calmes 22h-7h** : les vigilances **orange et rouge** les contournent
-  (sécurité), sauf si le danger commence dans plus de 6 h : l'alerte part alors à 7 h.
+  (sécurité), sauf si le pic est attendu dans plus de 6 h : l'alerte part alors à partir de 7 h.
 - **Heures Open-Meteo** : pluie, probabilité, code météo et rafales sont datés de la
   **fin** de l'heure ; température, nuages et vent moyen sont instantanés.
 - **Seuils de pollen par espèce** : 20 grains/m³ d'ambroisie ≠ 20 grains/m³ de
