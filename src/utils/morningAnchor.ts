@@ -23,9 +23,30 @@ export interface MorningAnchorInput {
 }
 
 export interface HourSample {
+  /** Hour at which the slot STARTS. Open-Meteo stamps rain at the end of the hour:
+   *  shift raw series with `hourSamplesFromRaw`, or "dès 15h" means 14h. */
   hour: number;
   precipProb: number;
   precip: number;
+}
+
+/** Today's rain, hour by hour, from raw Open-Meteo series (stamped at hour's end). */
+export function hourSamplesFromRaw(
+  times: string[],
+  precip: Array<number | null | undefined>,
+  prob: Array<number | null | undefined>,
+  today: string
+): HourSample[] {
+  const out: HourSample[] = [];
+  times.forEach((t, i) => {
+    if (!t.startsWith(today) || i + 1 >= times.length) return;
+    out.push({
+      hour: parseInt(t.substring(11, 13), 10),
+      precip: precip[i + 1] ?? 0,
+      precipProb: prob[i + 1] ?? 0,
+    });
+  });
+  return out;
 }
 
 /**

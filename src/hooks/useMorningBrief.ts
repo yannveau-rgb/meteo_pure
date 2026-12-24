@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getMorningBriefContent, HumorLevel } from '../utils/notificationService';
 import { buildMorningAnchor, analyzeRainTiming, MorningAnchorInput } from '../utils/morningAnchor';
+import { parisHourKey } from '../utils/riskOutlook';
 import { WeatherData } from '../types';
 
 export interface MorningBriefView {
@@ -22,10 +23,14 @@ function toAnchorInput(weather: WeatherData | null | undefined): MorningAnchorIn
     precip: h.precipitation ?? 0,
     precipProb: h.precipitationProbability ?? 0,
   }));
-  const timing = analyzeRainTiming(hours);
+  // Opened in the evening, the brief must not announce this morning's rain.
+  const nowHour = parseInt(parisHourKey(new Date()).substring(11, 13), 10);
+  const timing = analyzeRainTiming(hours.filter(h => h.hour >= nowHour));
 
   return {
-    weatherCode: weather.current.weatherCode,
+    // The day's sky, not the sky at opening time: a clear 7 a.m. before a grey
+    // afternoon used to read "grand soleil".
+    weatherCode: today?.weatherCode ?? weather.current.weatherCode,
     tempMax: today?.tempMax,
     tempMin: today?.tempMin,
     uvMax: today?.uvIndex,
@@ -43,7 +48,7 @@ export function useMorningBrief() {
   const [loadingBrief, setLoadingBrief] = useState<boolean>(false);
 
   async function openMorningBrief(
-    weatherCode: number,
+    currentCode: number,
     humorLevel: HumorLevel,
     cityName: string,
     weather?: WeatherData | null
@@ -53,6 +58,7 @@ export function useMorningBrief() {
     setAiBrief(null);
 
     const anchorInput = toAnchorInput(weather);
+    const weatherCode = anchorInput?.weatherCode ?? currentCode;
     // Computed locally too, so a failed API call still shows correct facts.
     const localAnchor = buildMorningAnchor(anchorInput ?? { weatherCode });
 

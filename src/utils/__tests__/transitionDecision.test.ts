@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decideTransition, TransitionDecisionInput } from '../transitionDecision';
+import { decideTransition, settleVigilance, TransitionDecisionInput } from '../transitionDecision';
 
 // Noon Paris (UTC+2 in August) — comfortably outside quiet hours for every test
 // that doesn't specifically exercise quiet-hours behavior.
@@ -217,5 +217,47 @@ describe('decideTransition — cooldown', () => {
   it('ignores cooldown when there is no prior push recorded', () => {
     const result = decideTransition(baseInput({ isRainingNow: true, prevRain: false }), NOON);
     expect(result.shouldTrigger).toBe(true);
+  });
+});
+
+describe('decideTransition — risque annoncé à l\'avance', () => {
+  it("à 3 h, un orange prévu dans 12 h attend le matin", () => {
+    const r = decideTransition(baseInput({ currentVigilance: 'orange', vigilanceStartsInHours: 12 }), THREE_AM);
+    expect(r.shouldTrigger).toBe(false);
+  });
+
+  it('à 3 h, un orange prévu dans 2 h réveille', () => {
+    const r = decideTransition(baseInput({ currentVigilance: 'orange', vigilanceStartsInHours: 2 }), THREE_AM);
+    expect(r.transitionType).toBe('alert_orange');
+  });
+
+  it("une baisse de niveau n'est pas une alerte", () => {
+    const r = decideTransition(baseInput({ currentVigilance: 'yellow', prevVigilance: 'orange' }), NOON);
+    expect(r.shouldTrigger).toBe(false);
+  });
+});
+
+describe('settleVigilance — chaque épisode annoncé une seule fois', () => {
+  const base = { prev: 'green', current: 'yellow', announced: false, alertsEnabled: true };
+  const hoursAgo = (h: number) => new Date(NOON.getTime() - h * 3_600_000).toISOString();
+
+  it("une hausse non envoyée (nuit, délai) reste à annoncer", () => {
+    expect(settleVigilance(base, NOON).level).toBe('green');
+    expect(settleVigilance({ ...base, announced: true }, NOON).level).toBe('yellow');
+  });
+
+  it('alertes désactivées : le niveau avance quand même, sans bloquer la suite', () => {
+    expect(settleVigilance({ ...base, alertsEnabled: false }, NOON).level).toBe('yellow');
+  });
+
+  it("un niveau qui clignote d'un calcul à l'autre ne sonne pas deux fois", () => {
+    const flicker = { ...base, prev: 'yellow', current: 'green' };
+    expect(settleVigilance({ ...flicker, seenAt: hoursAgo(1) }, NOON).level).toBe('yellow');
+    expect(settleVigilance({ ...flicker, seenAt: hoursAgo(7) }, NOON).level).toBe('green');
+  });
+
+  it("ancien abonné sans date : attend au lieu de retomber aussitôt", () => {
+    const r = settleVigilance({ ...base, prev: 'yellow', current: 'green' }, NOON);
+    expect(r).toEqual({ level: 'yellow', seenAt: NOON.toISOString() });
   });
 });

@@ -1,11 +1,12 @@
 import webPush from 'web-push';
-import { calculateVigilance } from '../../src/utils/weatherUtils.js';
+import { assessOutlook, buildRiskHours, formatPeak, hoursUntil, parisHourKey, topCategory } from '../../src/utils/riskOutlook.js';
+import { computeRepresentativeDailyCode, consensus, skyCodeFromCloudCover } from '../../src/utils/skyCodes.js';
 import { getFunnyRainMessage, getSarcasticChristmasCountdownMessage, getMonthlyChristmasCountdown } from '../../src/utils/notificationService.js';
 import { generateAiMorningBrief } from './gemini.js';
-import { analyzeRainTiming, MorningAnchorInput } from '../../src/utils/morningAnchor.js';
+import { analyzeRainTiming, hourSamplesFromRaw, MorningAnchorInput } from '../../src/utils/morningAnchor.js';
 import { getSubscriptions, withSubscriptionsLock } from './storage.js';
 import { configureVapid } from './vapid.js';
-import { decideTransition } from '../../src/utils/transitionDecision.js';
+import { decideTransition, settleVigilance } from '../../src/utils/transitionDecision.js';
 
 // Fields this cron run is allowed to overwrite when it saves. Everything
 // else on a subscription (commune, humorLevel, notification prefs...) is
@@ -14,10 +15,39 @@ import { decideTransition } from '../../src/utils/transitionDecision.js';
 // and pushes (which can take a while — this doesn't hold the write lock)
 // never gets clobbered by this run's now-stale copy of those fields.
 const CRON_OWNED_FIELDS = [
-  'prevHot', 'prevRain', 'prevStorm', 'prevVigilance', 'updatedAt',
+  'prevHot', 'prevRain', 'prevStorm', 'prevVigilance', 'vigilanceSeenAt', 'updatedAt',
   'lastBriefDate', 'lastMonthlyXmasDate', 'lastChristmasDate',
   'lastTransitionPushAt', 'lastMsgIndexByIntensity',
 ] as const;
+
+/**
+ * Sky code that sums up today's daylight hours, for the morning brief.
+ *
+ * The brief used the code of the moment it was sent (6-7 a.m.) as the day's sky:
+ * a clear dawn before a grey afternoon was announced as "grand soleil".
+ */
+export function dayCodeFromHourly(hourly: any, daily: any, today: string): number {
+  const hourOf = (iso: unknown, fallback: number) =>
+    typeof iso === 'string' ? parseInt(iso.substring(11, 13), 10) : fallback;
+  const first = hourOf(daily?.sunrise?.[0], 7);
+  const last = hourOf(daily?.sunset?.[0], 21);
+  const daytimeHours: Array<{ weatherCode: number; precipitation: number; precipitationProbability: number }> = [];
+  (hourly?.time ?? []).forEach((t: string, i: number) => {
+    const hour = parseInt(t.substring(11, 13), 10);
+    if (!t.startsWith(today) || hour < first || hour > last) return;
+    // Rain is stamped at the end of its hour, the sky at its start.
+    const falling = hourly.weather_code?.[i + 1];
+    const precipitation = hourly.precipitation?.[i + 1] ?? 0;
+    const sky = hourly.weather_code?.[i];
+    if (typeof falling !== 'number' && typeof sky !== 'number') return;
+    const isFalseDrizzle = falling >= 50 && falling <= 69 && precipitation === 0;
+    const code = falling >= 50 && !isFalseDrizzle ? falling
+      : sky === 45 || sky === 48 ? sky
+      : skyCodeFromCloudCover(hourly.cloud_cover?.[i], typeof sky === 'number' && sky <= 3 ? sky : 3);
+    daytimeHours.push({ weatherCode: code, precipitation, precipitationProbability: 0 });
+  });
+  return computeRepresentativeDailyCode({ apiDailyCode: daily?.weather_code?.[0] ?? 3, daytimeHours });
+}
 
 export async function checkAllSubscriptions(): Promise<{ checked: number; sent: number }> {
   configureVapid();
@@ -37,8 +67,8 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
       // Use Météo-France AROME (1.3 km) + Open-Meteo blend in parallel:
       // MF returns precipitation_probability as null, and a single volatile AROME
       // run can spike temperature by 4-5°C, causing false heat/canicule alerts.
-      const mfUrl = `https://api.open-meteo.com/v1/meteofrance?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover&hourly=precipitation,precipitation_probability&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,uv_index_max,wind_gusts_10m_max&forecast_days=2&timezone=Europe/Paris`;
-      const stdUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code&hourly=precipitation_probability&forecast_days=2&timezone=Europe/Paris`;
+      const mfUrl = `https://api.open-meteo.com/v1/meteofrance?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m&daily=weather_code,sunrise,sunset,precipitation_sum,temperature_2m_max,temperature_2m_min,uv_index_max,wind_gusts_10m_max&forecast_days=3&timezone=Europe/Paris`;
+      const stdUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,precipitation,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,uv_index_max&forecast_days=3&timezone=Europe/Paris`;
       const [resMF, resStd] = await Promise.allSettled([
         fetch(mfUrl).then(r => (r.ok ? r.json() : null)),
         fetch(stdUrl).then(r => (r.ok ? r.json() : null)),
@@ -65,14 +95,21 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
       const isStormingNow = [95, 96, 99].includes(currentCode);
       const isHotNow = currentApparent >= 30;
 
-      const vigilanceStatus = calculateVigilance(
-        currentTemp,
-        windSpeed,
-        currentCode,
-        currentPrecip,
-        weather.daily?.precipitation_sum?.[0],
-        windGusts
-      );
+      // Same outlook as the app: the next 24 hours, not the conditions of the moment.
+      const checkedAt = new Date();
+      const hourKey = parisHourKey(checkedAt);
+      const startIdx = (weather.hourly?.time ?? []).findIndex((t: string) => t.startsWith(hourKey));
+      const riskHours = startIdx >= 0 ? buildRiskHours(weather.hourly, startIdx) : [];
+      const currentHour = {
+        time: `${hourKey}:00`,
+        temp: typeof currentTemp === 'number' ? currentTemp : null,
+        windSpeed: windSpeed ?? null,
+        windGusts: windGusts ?? null,
+        weatherCode: currentCode,
+        precipitation: null, // `current` holds a 15-min sum, not an hourly one
+      };
+      const vigilanceStatus = assessOutlook([currentHour, ...riskHours], weather.daily?.precipitation_sum?.[0] ?? undefined);
+      const topRisk = topCategory(vigilanceStatus);
       const currentVigilance = vigilanceStatus.globalLevel || 'green';
 
       // Morning brief (Europe/Paris). Opt-out: on unless explicitly disabled.
@@ -85,21 +122,21 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
         // Window 6-10 AM Paris so a once-daily Vercel Hobby cron still hits reliably
         if (parisHour >= 6 && parisHour <= 10 && sub.lastBriefDate !== dateStrParis) {
           // Today's hours, used to say *when* rain starts rather than just "il pleuvra".
-          const todaysHours = (weather.hourly?.time || [])
-            .map((t: string, i: number) => ({
-              hour: parseInt(t.substring(11, 13), 10),
-              precip: weather.hourly?.precipitation?.[i] ?? 0,
-              precipProb: weather.hourly?.precipitation_probability?.[i] ?? stdWeather?.hourly?.precipitation_probability?.[i] ?? 0,
-              isToday: t.startsWith(dateStrParis),
-            }))
-            .filter((h: any) => h.isToday);
+          const times: string[] = weather.hourly?.time ?? [];
+          const probabilities = times.map((_, i) =>
+            weather.hourly?.precipitation_probability?.[i] ?? stdWeather?.hourly?.precipitation_probability?.[i]);
+          const todaysHours = hourSamplesFromRaw(times, weather.hourly?.precipitation ?? [], probabilities, dateStrParis)
+            .filter((h) => h.hour >= parisHour);
 
           const rainTiming = analyzeRainTiming(todaysHours);
+          const dayCode = dayCodeFromHourly(weather.hourly, weather.daily, dateStrParis);
+          const bothModels = (field: string) =>
+            consensus([weather.daily?.[field]?.[0], stdWeather?.daily?.[field]?.[0]]) ?? undefined;
           const anchorInput: MorningAnchorInput = {
-            weatherCode: weather.current.weather_code || 0,
-            tempMax: weather.daily?.temperature_2m_max?.[0],
-            tempMin: weather.daily?.temperature_2m_min?.[0],
-            uvMax: weather.daily?.uv_index_max?.[0],
+            weatherCode: dayCode,
+            tempMax: bothModels('temperature_2m_max'),
+            tempMin: bothModels('temperature_2m_min'),
+            uvMax: weather.daily?.uv_index_max?.[0] ?? stdWeather?.daily?.uv_index_max?.[0] ?? undefined,
             windGustsMax: weather.daily?.wind_gusts_10m_max?.[0],
             precipSum: weather.daily?.precipitation_sum?.[0],
             rainStartsAtHour: rainTiming.startsAtHour,
@@ -107,7 +144,7 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
           };
 
           const brief = await generateAiMorningBrief(
-            weather.current.weather_code || 0, sub.humorLevel, sub.commune.nom, anchorInput
+            dayCode, sub.humorLevel, sub.commune.nom, anchorInput
           );
           if (brief) {
             try {
@@ -197,25 +234,31 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
         alertNotificationsEnabled: sub.alertNotificationsEnabled,
         minMinutesBetweenAlerts: sub.minMinutesBetweenAlerts,
         lastTransitionPushAt: sub.lastTransitionPushAt,
-      }, new Date());
+        vigilanceStartsInHours: hoursUntil(topRisk?.peakAt, checkedAt),
+      }, checkedAt);
+      let vigilanceAnnounced = false;
 
       sub.prevHot = isHotNow;
       sub.prevRain = isRainingNow;
       sub.prevStorm = isStormingNow;
-      sub.prevVigilance = currentVigilance;
       sub.updatedAt = new Date().toISOString();
 
       if (shouldTrigger && transitionType) {
+        const isVigilanceAlert = transitionType.startsWith('alert_');
         const prevMsgIndex = sub.lastMsgIndexByIntensity?.[transitionType];
         const msg = getFunnyRainMessage(transitionType, sub.humorLevel as any, prevMsgIndex);
         try {
           await webPush.sendNotification(sub.subscription, JSON.stringify({
             title: msg.title,
-            message: msg.message,
+            // Alerts say what and when; the humour only follows.
+            message: isVigilanceAlert && topRisk
+              ? `${topRisk.name}${topRisk.peakAt ? ` ${formatPeak(topRisk.peakAt, checkedAt)}` : ''}. ${msg.message}`
+              : msg.message,
             intensity: transitionType,
             city: sub.commune.nom
           }), { urgency: 'high', TTL: 3600 });
           sub.lastTransitionPushAt = new Date().toISOString();
+          vigilanceAnnounced = isVigilanceAlert;
           sub.lastMsgIndexByIntensity = { ...(sub.lastMsgIndexByIntensity || {}), [transitionType]: msg.messageIndex };
           sent++;
         } catch (err: any) {
@@ -225,6 +268,16 @@ export async function checkAllSubscriptions(): Promise<{ checked: number; sent: 
           }
         }
       }
+
+      const settled = settleVigilance({
+        current: currentVigilance,
+        prev: prevVigilance,
+        seenAt: sub.vigilanceSeenAt,
+        announced: vigilanceAnnounced,
+        alertsEnabled: sub.alertNotificationsEnabled !== false,
+      }, checkedAt);
+      sub.prevVigilance = settled.level;
+      sub.vigilanceSeenAt = settled.seenAt;
     } catch (err) {
       console.error('[PUSH] check error:', sub.id, err);
     }

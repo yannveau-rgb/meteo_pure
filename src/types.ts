@@ -44,7 +44,9 @@ export interface CurrentWeather {
   weatherCode: number;
   weatherDesc: string;
   iconName: string;
-  precipitation: number;
+  precipitation?: number;   // mm over the last hour (absent when unknown)
+  /** What is about to start, when it is not already happening. */
+  upcoming?: { kind: 'storm' } | { kind: 'rain'; inMinutes: number };
   uvIndex?: number;         // real cloud-aware current UV index when provided by Open-Meteo
   time: string;
   confidence?: 'high' | 'medium' | 'low';  // agreement between the three models on the current temperature
@@ -58,8 +60,8 @@ export interface HourlyForecastItem {
   temp: number;
   weatherCode: number;
   iconName: string;
-  precipitationProbability: number;
-  precipitation: number;
+  precipitationProbability: number;  // % during the hour starting at `time`
+  precipitation: number;             // mm during the hour starting at `time`
   windSpeed?: number;       // km/h
   stormRisk?: boolean;      // true when lightning potential or CAPE elevated but code not yet 95+
 }
@@ -86,7 +88,7 @@ export interface DailyForecastItem {
 }
 
 export interface RainInTheHour {
-  minutes: number; // e.g., 0, 10, 20, 30, 40, 50
+  minutes: number; // minutes from now until this 15-min slot starts, rounded to 5
   intensity: 'none' | 'light' | 'moderate' | 'heavy';
   percentage: number; // For visualization height
 }
@@ -96,6 +98,8 @@ export interface VigilanceCategory {
   level: 'green' | 'yellow' | 'orange' | 'red';
   description: string;
   advice: string;
+  /** Start of the first hour reaching this level, Paris time ("2026-12-24T17:00"). */
+  peakAt?: string;
 }
 
 export interface VigilanceStatus {

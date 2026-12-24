@@ -1,3 +1,5 @@
+import { levelRank } from './riskOutlook.js';
+
 export type TransitionType =
   | 'alert_red' | 'alert_orange' | 'alert_yellow'
   | 'thunderstorm' | 'moderate' | 'heatwave'
@@ -19,7 +21,14 @@ export interface TransitionDecisionInput {
   minMinutesBetweenAlerts?: number;
   /** ISO timestamp of the last transition push sent to this subscriber, if any. */
   lastTransitionPushAt?: string;
+  /** Hours before the announced risk begins (0 = now). Absent = treated as now. */
+  vigilanceStartsInHours?: number;
 }
+
+/** A risk further away than this can wait for the morning. */
+const NIGHT_BYPASS_HOURS = 6;
+/** How long a level must stay lower before it is considered over. */
+const VIGILANCE_HOLD_MS = 6 * 3_600_000;
 
 export interface TransitionDecision {
   shouldTrigger: boolean;
@@ -40,7 +49,7 @@ export function decideTransition(input: TransitionDecisionInput, now: Date): Tra
   let shouldTrigger = false;
   let transitionType: TransitionType = null;
 
-  if (input.currentVigilance !== input.prevVigilance && input.currentVigilance !== 'green') {
+  if (levelRank(input.currentVigilance) > levelRank(input.prevVigilance)) {
     transitionType =
       input.currentVigilance === 'red' ? 'alert_red' :
       input.currentVigilance === 'orange' ? 'alert_orange' : 'alert_yellow';
@@ -80,7 +89,10 @@ export function decideTransition(input: TransitionDecisionInput, now: Date): Tra
   // Quiet hours: nothing routine wakes anyone between 22h and 7h Paris.
   // Orange/red vigilance is exempt — a violent storm at 3am is precisely
   // when a notification earns its keep.
-  if (shouldTrigger && !isSafetyCritical) {
+  // ...provided it is near: the level now covers the next 24 h, and a storm due
+  // tomorrow afternoon is no reason to ring at 3am. It is announced at 7am.
+  const canWait = (input.vigilanceStartsInHours ?? 0) > NIGHT_BYPASS_HOURS;
+  if (shouldTrigger && (!isSafetyCritical || canWait)) {
     const hourNow = parseInt(
       now.toLocaleTimeString('en-US', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }),
       10
@@ -100,4 +112,33 @@ export function decideTransition(input: TransitionDecisionInput, now: Date): Tra
   }
 
   return { shouldTrigger, transitionType: shouldTrigger ? transitionType : null };
+}
+
+/**
+ * Level to remember after a check, so each episode is announced exactly once.
+ *
+ * - Rising: remembered only once announced. A push held back by quiet hours or by
+ *   the cooldown is thus retried at the next check instead of being lost.
+ * - Falling: remembered only after 6 h below. Computed over a sliding 24-hour
+ *   forecast, a borderline level flickers from one model run to the next, and
+ *   each flicker would otherwise ring again.
+ */
+export function settleVigilance(input: {
+  current: string;
+  prev: string;
+  seenAt?: string;
+  announced: boolean;
+  alertsEnabled: boolean;
+}, now: Date): { level: string; seenAt: string } {
+  const nowIso = now.toISOString();
+  const diff = levelRank(input.current) - levelRank(input.prev);
+  if (diff > 0) {
+    const settled = input.announced || !input.alertsEnabled;
+    return { level: settled ? input.current : input.prev, seenAt: nowIso };
+  }
+  if (diff === 0) return { level: input.prev, seenAt: nowIso };
+  const seenAt = input.seenAt ?? nowIso;
+  return now.getTime() - Date.parse(seenAt) >= VIGILANCE_HOLD_MS
+    ? { level: input.current, seenAt: nowIso }
+    : { level: input.prev, seenAt };
 }

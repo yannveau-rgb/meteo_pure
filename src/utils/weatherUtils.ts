@@ -306,21 +306,21 @@ export function parseRealMinutelyRain(minutely15: {
     const slotIdx = minutely15.time.findIndex(t => t.startsWith(slotPrefix));
     if (slotIdx === -1) return null;
 
-    // Take next 4 slots (= next hour at 0, 15, 30, 45 minutes)
-    const minuteOffsets = [0, 15, 30, 45];
-    const rawValues = minuteOffsets.map((_, i) => {
-      const idx = slotIdx + i;
-      return idx < minutely15.precipitation.length ? minutely15.precipitation[idx] : null;
-    });
-    // Si tous les créneaux sont null/undefined, le modèle n'a pas fourni de donnée minutely_15
-    if (!rawValues.some((v): v is number => typeof v === 'number' && !Number.isNaN(v))) {
-      return null;
+    // Open-Meteo stamps each 15-min sum at its END: the value read at 14:30 fell
+    // between 14:15 and 14:30. At 14:16 the current slot is therefore the NEXT
+    // timestamp; reading the current one announced rain 15 minutes late.
+    // Five slots when the quarter has started, so that a full hour is covered.
+    const intoSlot = rawMinute - slotMinute;
+    const slots: Array<{ minutes: number; precip: number }> = [];
+    for (let i = 0; i < (intoSlot > 0 ? 5 : 4); i++) {
+      const raw = minutely15.precipitation[slotIdx + 1 + i];
+      if (typeof raw !== 'number' || Number.isNaN(raw)) break; // unknown is not dry
+      const startsIn = i === 0 ? 0 : Math.max(5, Math.round((i * 15 - intoSlot) / 5) * 5);
+      slots.push({ minutes: startsIn, precip: raw });
     }
+    if (slots.length === 0) return null;
 
-    return minuteOffsets.map((offset, i) => {
-      const raw = rawValues[i];
-      const precip = typeof raw === 'number' && !Number.isNaN(raw) ? raw : 0;
-
+    return slots.map(({ minutes, precip }) => {
       let intensity: 'none' | 'light' | 'moderate' | 'heavy' = 'none';
       let percentage = 5;
 
@@ -335,7 +335,7 @@ export function parseRealMinutelyRain(minutely15: {
         percentage = 20 + precip * 60;
       }
 
-      return { minutes: offset, intensity, percentage: Math.round(percentage) };
+      return { minutes, intensity, percentage: Math.round(percentage) };
     });
   } catch (e) {
     console.error('parseRealMinutelyRain error:', e);
@@ -343,9 +343,71 @@ export function parseRealMinutelyRain(minutely15: {
   }
 }
 
+const LIQUID_RAIN_CODES = [51, 53, 55, 61, 63, 65, 80, 81, 82];
+
+/**
+ * Settles "is it raining right now" once, for both the hero and the rain card.
+ *
+ * They used to be computed apart and could contradict each other on the same
+ * screen. Priority: a local station, then the 15-min nowcast, then the model code.
+ * Storm, snow and freezing rain codes are never demoted: too costly to miss.
+ */
+export function reconcileCurrentRain(input: {
+  code: number;
+  /** Sky code to fall back on when it is not raining. */
+  skyCode: number;
+  nowcast: RainInTheHour[];
+  /** mm/h measured by a local station, if any. */
+  observedRate?: number;
+  /** A local 6-min station reads dry and rain is not considered likely. */
+  stationDry?: boolean;
+  /** Precipitation code of the hour in progress (rain, snow…), if any. */
+  activeCode?: number;
+}): { code: number; nowcast: RainInTheHour[] } {
+  const { skyCode, observedRate, stationDry, activeCode } = input;
+  const nowcast = [...input.nowcast];
+  let code = input.code;
+  const isDry = (c: number) => c < 50;
+  const isRain = (c: number) => LIQUID_RAIN_CODES.includes(c);
+
+  if (observedRate !== undefined && observedRate > 0) {
+    if (isDry(code)) code = observedRate >= 2.5 ? 63 : 61;
+    if (nowcast[0]?.intensity === 'none') {
+      nowcast[0] = {
+        minutes: 0,
+        intensity: observedRate >= 2.5 ? 'heavy' : observedRate >= 0.5 ? 'moderate' : 'light',
+        percentage: observedRate >= 2.5 ? 85 : observedRate >= 0.5 ? 58 : 30,
+      };
+    }
+    return { code, nowcast };
+  }
+
+  if (stationDry && [51, 53, 55, 61, 80, 0, 1, 2, 3, 45, 48].includes(code)) {
+    if (isRain(code)) code = skyCode;
+    if (nowcast[0] && nowcast[0].intensity !== 'none') {
+      nowcast[0] = { minutes: 0, intensity: 'none', percentage: 5 };
+    }
+    return { code, nowcast };
+  }
+
+  const first = nowcast[0];
+  if (!first) return { code, nowcast };
+  if (first.intensity === 'none') {
+    if (isRain(code)) code = skyCode;
+  } else if (isDry(code)) {
+    code = activeCode ?? (first.intensity === 'heavy' ? 65 : first.intensity === 'moderate' ? 63 : 61);
+  }
+  return { code, nowcast };
+}
+
 /**
  * Calculates dynamic meteorological vigilance categories based on actual weather readings.
  * Includes French Météo-France standard alert names.
+ *
+ * `rainAmt` is a HOURLY amount in mm. The thresholds were rewritten with that unit
+ * in mind when the outlook moved to the next 24 hours: applied to a whole day of
+ * forecast, the former ones (gusts over 35 km/h or 5 mm in a storm, −4 °C) would
+ * have put most summer storms and frosty nights in orange or red.
  */
 export function calculateVigilance(
   temp: number,
@@ -390,11 +452,11 @@ export function calculateVigilance(
   // Logic to dynamically flag concerns
   
   // 1. Orages
-  if (weatherCode === 99 || (weatherCode === 96 && (rainAmt > 8 || effectiveWind > 45))) {
+  if ((weatherCode === 96 || weatherCode === 99) && (rainAmt >= 20 || effectiveWind >= 90)) {
     categories[0].level = 'red';
     categories[0].description = 'Orages d\'une violence exceptionnelle avec chutes de grêle géante, pluies torrentielles et violentes rafales destructrices.';
     categories[0].advice = 'Restez à l\'abri dans un bâtiment en dur. Coupez les appareils électriques. Évitez les déplacements.';
-  } else if (weatherCode === 96 || (weatherCode === 95 && (rainAmt > 5 || effectiveWind > 35))) {
+  } else if (weatherCode === 96 || weatherCode === 99 || (weatherCode === 95 && (rainAmt >= 10 || effectiveWind >= 65))) {
     categories[0].level = 'orange';
     categories[0].description = 'Orages violents prévus avec fortes rafales de vent et chutes de grêle fréquente.';
     categories[0].advice = 'Mettez à l\'abri les objets sensibles au vent. Évitez les déplacements ou soyez extrêmement prudent.';
@@ -428,15 +490,15 @@ export function calculateVigilance(
   // journalier, car une pluie fine mais continue toute la journée présente un
   // risque d'inondation réel que le seul débit horaire ne détecte jamais.
   const dailySum = dailyPrecipSum ?? 0;
-  if (rainAmt >= 15 || (rainAmt >= 10 && weatherCode >= 95) || dailySum >= 100) {
+  if (rainAmt >= 30 || (rainAmt >= 20 && weatherCode >= 95) || dailySum >= 100) {
     categories[2].level = 'red';
     categories[2].description = 'Cumuls de pluie exceptionnels provoquant des inondations majeures, coulées de boue et crues flash de cours d\'eau.';
     categories[2].advice = 'Ne vous déplacez pas. Réfugiez-vous en hauteur. Ne descendez sous aucun prétexte dans les sous-sols.';
-  } else if (rainAmt >= 8 || (rainAmt >= 5 && weatherCode >= 80) || dailySum >= 60) {
+  } else if (rainAmt >= 15 || (rainAmt >= 10 && weatherCode >= 95) || dailySum >= 60) {
     categories[2].level = 'orange';
     categories[2].description = 'Cumuls de pluie très importants. Fortes crues de cours d\'eau locales possibles.';
     categories[2].advice = 'Ne vous engagez en aucun cas sur une route inondée, à pied ou en voiture. Surveillez les sous-sols.';
-  } else if (rainAmt >= 2.5 || dailySum >= 30) {
+  } else if (rainAmt >= 5 || dailySum >= 30) {
     categories[2].level = 'yellow';
     categories[2].description = 'Précipitations soutenues de nature à faire réagir certains ruisseaux et saturer les sols.';
     categories[2].advice = 'Soyez attentif à la proximité des zones inondables habituelles ou ruissellements.';
@@ -458,12 +520,12 @@ export function calculateVigilance(
     categories[3].level = 'yellow';
     categories[3].description = 'Températures élevées, prudence pour les personnes fragiles ou âgées.';
     categories[3].advice = 'Maintenez votre logement au frais, fermez les volets le jour, hydratez-vous.';
-  } else if (temp <= -10) {
+  } else if (temp <= -18) {
     categories[3].name = 'Grand Froid';
     categories[3].level = 'red';
     categories[3].description = 'Vague de froid exceptionnellement intense et prolongée avec température ressentie glaciale et mortelle pour l\'exposition prolongée.';
     categories[3].advice = 'Évitez absolument de sortir. Chauffez convenablement votre logement sans boucher les aérations. Signalez toute personne sans abri.';
-  } else if (temp <= -4) {
+  } else if (temp <= -10) {
     categories[3].name = 'Grand Froid';
     categories[3].level = 'orange';
     categories[3].description = 'Froid polaire extrême persistant, vent aggravant fortement le ressenti de gel.';

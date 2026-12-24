@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Commune, WeatherData } from '../types';
 import { fetchWeatherData } from '../utils/weatherApi';
-import { readWeatherCache, writeWeatherCache, isStale } from '../utils/weatherCache';
+import { readWeatherCache, writeWeatherCache, isStale, advanceCachedWeather, MAX_AGE_MS } from '../utils/weatherCache';
 
 const REFRESH_MS = 10 * 60 * 1000;
 
@@ -16,7 +16,7 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
   const [initialCache] = useState(() => readWeatherCache(cacheKey));
   const hydratedKeyRef = useRef<string | null>(initialCache ? cacheKey : null);
 
-  const [weather, setWeather] = useState<WeatherData | null>(() => initialCache?.data ?? null);
+  const [weather, setWeather] = useState<WeatherData | null>(() => (initialCache ? advanceCachedWeather(initialCache) : null));
   const [loading, setLoading] = useState<boolean>(() => !initialCache);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   /** Timestamp of the data currently displayed — null while it is live. */
@@ -30,6 +30,7 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   const lastFetchRef = useRef<number>(0);
+  const lastFetchKeyRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const onRefreshRef = useRef(onBackgroundRefresh);
   onRefreshRef.current = onBackgroundRefresh;
@@ -50,6 +51,7 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
       setWeather(data);
       setStaleSince(null);
       lastFetchRef.current = Date.now();
+      lastFetchKeyRef.current = cacheKey;
       writeWeatherCache(cacheKey, data);
     } catch (err) {
       if (controller.signal.aborted || (err as any)?.name === 'AbortError') return;
@@ -58,9 +60,15 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
       // only surface the error when we have nothing at all to show.
       const cached = readWeatherCache(cacheKey);
       if (cached) {
-        setWeather(cached.data);
+        setWeather(advanceCachedWeather(cached));
         setStaleSince(cached.at);
-      } else if (showSkeleton) {
+      } else if (lastFetchKeyRef.current === cacheKey && Date.now() - lastFetchRef.current < MAX_AGE_MS) {
+        // No storage (private mode): the copy on screen is still recent enough.
+        setStaleSince(lastFetchRef.current);
+      } else {
+        // Nothing usable left (first load, other city, data older than 3 h): the
+        // forecast still in memory would be passed off as current.
+        setWeather(null);
         setErrorMsg('Impossible de charger les données météo. Veuillez réessayer.');
       }
     } finally {
@@ -81,7 +89,7 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
       hydratedKeyRef.current = null;
       const cached = readWeatherCache(cacheKey);
       if (cached) {
-        setWeather(cached.data);
+        setWeather(advanceCachedWeather(cached));
         setStaleSince(isStale(cached.at) ? cached.at : null);
         setLoading(false);
         load(false);
@@ -114,5 +122,8 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
     };
   }, [cacheKey, load]);
 
-  return { weather, setWeather, loading, refreshing, errorMsg, setErrorMsg, staleSince };
+  /** "Réessayer": keeps whatever is on screen, shows the skeleton otherwise. */
+  const retry = useCallback(() => load(!weather), [load, weather]);
+
+  return { weather, setWeather, loading, refreshing, errorMsg, setErrorMsg, staleSince, retry };
 }

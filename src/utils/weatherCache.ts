@@ -1,4 +1,6 @@
 import { WeatherData } from '../types';
+import { getWeatherUI, isNightTime } from './weatherUtils';
+import { hoursUntil, parisHourKey } from './riskOutlook';
 
 /**
  * Last-known-good weather, per city.
@@ -14,12 +16,61 @@ import { WeatherData } from '../types';
  */
 
 const PREFIX = 'meteo_cache_';
-const MAX_AGE_MS = 3 * 60 * 60 * 1000;   // beyond 3h, showing nothing beats showing fiction
+export const MAX_AGE_MS = 3 * 60 * 60 * 1000;   // beyond 3h, showing nothing beats showing fiction
 export const STALE_AFTER_MS = 20 * 60 * 1000; // past 20 min, badge it as not-live
 
 export interface CachedWeather {
   data: WeatherData;
   at: number;
+}
+
+/**
+ * Moves a cached forecast forward to the present.
+ *
+ * The cache is painted as is for up to 3 h, so at 13:50 "Maint." still showed the
+ * 11:00 slot and "Pluie · 1h" an hour long gone. Elapsed hours and quarters are
+ * dropped, and once the hour has changed the "current" block becomes the forecast
+ * made for this hour — a two-hour-old measurement is not "now".
+ */
+export function advanceCachedWeather(cached: CachedWeather, now: number = Date.now()): WeatherData {
+  const { data, at } = cached;
+  const elapsedHours = hoursUntil(`${parisHourKey(new Date(now))}:00`, new Date(at));
+  const quarter = 15 * 60_000;
+  const elapsedQuarters = Math.floor(now / quarter) - Math.floor(at / quarter);
+  if (elapsedHours <= 0 && elapsedQuarters <= 0) return data;
+
+  const elapsedMinutes = (now - at) / 60_000;
+  const rainInTheHour = (data.rainInTheHour ?? [])
+    .slice(Math.max(0, elapsedQuarters))
+    .map((slot, i) => ({
+      ...slot,
+      minutes: i === 0 ? 0 : Math.max(5, Math.round((slot.minutes - elapsedMinutes) / 5) * 5),
+    }));
+
+  if (elapsedHours <= 0) return { ...data, rainInTheHour };
+
+  const hourly = data.hourly.slice(elapsedHours);
+  const slot = hourly[0];
+  if (!slot) return { ...data, hourly, rainInTheHour };
+  return {
+    ...data,
+    hourly,
+    rainInTheHour,
+    current: {
+      ...data.current,
+      temperature: slot.temp,
+      feelsLike: Math.round((slot.temp + data.current.feelsLike - data.current.temperature) * 10) / 10,
+      weatherCode: slot.weatherCode,
+      weatherDesc: getWeatherUI(slot.weatherCode, isNightTime(data.sunrise, data.sunset, new Date(now))).label,
+      iconName: slot.iconName,
+      windSpeed: slot.windSpeed ?? data.current.windSpeed,
+      windGusts: undefined,
+      precipitation: undefined,
+      uvIndex: undefined,
+      upcoming: undefined,
+      observed: undefined,
+    },
+  };
 }
 
 const keyFor = (cityKey: string) => `${PREFIX}${cityKey}`;

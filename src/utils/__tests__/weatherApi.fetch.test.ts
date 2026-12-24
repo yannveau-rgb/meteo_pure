@@ -70,7 +70,7 @@ function payload(o: Opts = {}) {
       precipitation_probability: fill(5),
       precipitation: fill(0),
       weather_code: fill(1),
-      wind_speed_10m: fill(12),
+      wind_speed_10m: o.wind === null ? Array(n).fill(null) : fill(12),
       wind_direction_10m: fill(90),
       cloud_cover: fill(20),
       cape: fill(0),
@@ -214,5 +214,49 @@ describe('calculateVigilance — vent inconnu', () => {
     const v = calculateVigilance(18, undefined, 1, 0, 0, 95);
     const wind = v.categories.find((c) => c.name === 'Vent violent');
     expect(wind?.level).toBe('orange');
+  });
+});
+
+describe('fetchWeatherData — cohérence de l\'écran', () => {
+  /** Modifie les séries servies à partir de l'heure de Paris en cours. */
+  function mockWith(o: Opts, tweak: (body: any, now: number) => void) {
+    mockFetch(o);
+    const inner = globalThis.fetch as any;
+    const hour = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date()), 10);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const res = await inner(url);
+      if (String(url).includes('/api/observation')) return res;
+      return { ...res, json: async () => { const b = await res.json(); tweak(b, hour); return b; } };
+    }));
+  }
+
+  it('« Maint. » affiche la même température que le grand chiffre, puis rejoint le modèle', async () => {
+    mockFetch({ observation: { distanceKm: 4 } }); // station 25°, modèles 18°
+    const w = await fetchWeatherData(commune);
+    expect(w.hourly[0].temp).toBe(w.current.temperature);
+    expect(w.hourly.slice(0, 5).map((h) => h.temp)).toEqual([25, 23.3, 21.5, 19.8, 18]);
+    expect(w.daily[0].tempMax).toBeGreaterThanOrEqual(w.current.temperature);
+  });
+
+  it("signale un orage prévu dans l'heure sans peindre le ciel actuel en orage", async () => {
+    mockWith({}, (b, now) => {
+      b.hourly.weather_code[now + 1] = 95;
+      b.hourly.precipitation_probability[now + 1] = 80;
+    });
+    const w = await fetchWeatherData(commune);
+    expect(w.current.weatherCode).toBeLessThan(50);
+    expect(w.current.upcoming).toEqual({ kind: 'storm' });
+    expect(w.vigilance.globalLevel).not.toBe('green');
+  });
+
+  it("place la pluie datée 15 h (tombée de 14 h à 15 h) dans la case 14 h", async () => {
+    mockWith({}, (b, now) => {
+      b.hourly.weather_code[now + 3] = 61;
+      b.hourly.precipitation[now + 3] = 1;
+      b.hourly.precipitation_probability[now + 3] = 90;
+    });
+    const w = await fetchWeatherData(commune);
+    expect(w.hourly[2]).toMatchObject({ weatherCode: 61, precipitation: 1, precipitationProbability: 90 });
+    expect(w.hourly[3].weatherCode).toBeLessThan(50);
   });
 });

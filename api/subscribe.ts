@@ -30,6 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       prevRain: currentConditions ? currentConditions.precipitation > 0 : (idx >= 0 ? subs[idx].prevRain : false),
       prevStorm: currentConditions ? [95, 96, 99].includes(currentConditions.weatherCode) : (idx >= 0 ? subs[idx].prevStorm : false),
       prevVigilance: idx >= 0 ? (subs[idx].prevVigilance || 'green') : 'green',
+      vigilanceSeenAt: idx >= 0 ? subs[idx].vigilanceSeenAt : undefined,
       lastBriefDate: idx >= 0 ? (subs[idx].lastBriefDate || '') : '',
       lastChristmasDate: idx >= 0 ? (subs[idx].lastChristmasDate || '') : '',
       lastMonthlyXmasDate: idx >= 0 ? subs[idx].lastMonthlyXmasDate : undefined,

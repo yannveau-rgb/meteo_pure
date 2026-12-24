@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildMorningAnchor, analyzeRainTiming } from '../morningAnchor';
+import { buildMorningAnchor, analyzeRainTiming, hourSamplesFromRaw } from '../morningAnchor';
 
 describe('analyzeRainTiming', () => {
   const h = (hour: number, precip: number, precipProb: number) => ({ hour, precip, precipProb });
@@ -28,6 +28,22 @@ describe('analyzeRainTiming', () => {
   it('ignores night-time hours', () => {
     const hours = [h(3, 5, 100), h(10, 0, 5)];
     expect(analyzeRainTiming(hours).startsAtHour).toBeNull();
+  });
+});
+
+describe('hourSamplesFromRaw', () => {
+  const times = Array.from({ length: 26 }, (_, i) => `2026-12-${i < 24 ? 24 : 25}T${String(i % 24).padStart(2, '0')}:00`);
+
+  it("la pluie datée 15:00 (tombée de 14 h à 15 h) commence à 14 h", () => {
+    const precip = times.map((t) => (t.endsWith('24T15:00') ? 1.2 : 0));
+    const hours = hourSamplesFromRaw(times, precip, [], '2026-12-24');
+    expect(analyzeRainTiming(hours).startsAtHour).toBe(14);
+  });
+
+  it("ignore la pluie d'hier datée 00:00 et reste sur la journée demandée", () => {
+    const hours = hourSamplesFromRaw(times, times.map((_, i) => (i === 0 ? 5 : 0)), [], '2026-12-24');
+    expect(hours).toHaveLength(24);
+    expect(hours.every((h) => h.precip === 0)).toBe(true);
   });
 });
 

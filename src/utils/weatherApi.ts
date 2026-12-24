@@ -1,160 +1,11 @@
 import { Commune, WeatherData, CurrentWeather, HourlyForecastItem, DailyForecastItem } from '../types';
-import { parseRealMinutelyRain, calculateVigilance, getWeatherUI, isNightTime } from './weatherUtils';
+import { parseRealMinutelyRain, reconcileCurrentRain, getWeatherUI, isNightTime } from './weatherUtils';
+import { consensus, skyCodeFromCloudCover, computeRepresentativeDailyCode } from './skyCodes';
+import { buildRiskHours, assessOutlook, RISK_HORIZON_HOURS } from './riskOutlook';
 import { assessConfidence, assessRainAgreement } from './forecastConfidence';
 import { fetchObservation } from './observationApi';
 
-/**
- * Consensus value across the models that supplied one.
- *
- * The median, not the mean: on a convective afternoon a single run can sit 5°C
- * above the other two (AROME read 29.7°C over the Aisne while ECMWF said 26.0
- * and the blend 24.8), and an average would carry that outlier into the number
- * shown to the user. The median simply ignores it.
- */
-export function consensus(values: Array<number | null | undefined>): number | null {
-  const usable = values.filter((v): v is number => typeof v === 'number' && !Number.isNaN(v));
-  if (usable.length === 0) return null;
-  usable.sort((a, b) => a - b);
-  const mid = usable.length >> 1;
-  return usable.length % 2 ? usable[mid] : (usable[mid - 1] + usable[mid]) / 2;
-}
-
-/**
- * Sky code derived from actual cloud cover and cloud layers.
- *
- * Replaces the rule that promoted "Couvert" to "Peu nuageux" whenever rain
- * probability was low — cloudiness and rain probability are different physical
- * quantities, and that rule painted a near-clear sky over a 100%-overcast
- * afternoon. Thresholds follow the okta convention (clear / few / broken /
- * overcast).
- *
- * When total cloudiness is >= 85% but low clouds are nearly zero (< 20%) and
- * mid clouds < 40%, the cloud layer is high-altitude cirrus (voile d'altitude):
- * the sun shines through, so it is capped at code 2 (Éclaircies / ciel voilé)
- * rather than code 3 (Couvert, completely grey cloud).
- */
-export function skyCodeFromCloudCover(
-  cloudCover: number | null | undefined,
-  fallback: number,
-  lowCloud?: number | null,
-  midCloud?: number | null
-): number {
-  if (typeof cloudCover !== 'number' || Number.isNaN(cloudCover)) return fallback;
-  if (cloudCover < 20) return 0; // Soleil
-  if (cloudCover < 50) return 1; // Peu nuageux
-  if (cloudCover < 85) return 2; // Éclaircies
-
-  if (typeof lowCloud === 'number' && lowCloud < 20 && (midCloud === undefined || midCloud === null || midCloud < 40)) {
-    return 2;
-  }
-
-  return 3;                      // Couvert
-}
-
-/**
- * Computes a representative weather code for a day's list card from its daytime
- * hourly forecast so the daily icon matches what the user sees hour by hour:
- *
- * 1. Priority to Thunderstorm (95, 96, 99) only when present in daytime hours.
- * 2. Priority to Freezing Rain (56, 57, 66, 67) if present in daytime hours.
- * 3. Priority to Snow (71–77, 85, 86) when present over >= 2 daytime hours or >= 1h with >= 0.3 mm.
- * 4. Priority to Rain/Drizzle/Showers only when sustained (>= 25% of daytime hours, min 2h on a full day,
- *    with >= 0.5 mm daytime precip) or a heavy episode (>= 2h heavy with >= 3 mm, or >= 5 mm total),
- *    so an isolated 30-min/1h shower or nighttime-only rain never makes a sunny day look rainy.
- * 5. Priority to Fog (45, 48) only when persistent (>= 35% of daytime hours, min 2h).
- * 6. Representative daytime sky (0=Soleil, 1=Peu nuageux, 2=Éclaircies, 3=Couvert) via rounded mean
- *    over daytime hours (any brief rain/fog below thresholds counts as cloudy 3).
- */
-export function computeRepresentativeDailyCode(params: {
-  apiDailyCode: number;
-  daytimeHours: Array<{ weatherCode: number; precipitation: number; precipitationProbability: number }>;
-  fallbackDailyCode?: number;
-  dayPrecipSum?: number;
-}): number {
-  const { apiDailyCode, daytimeHours } = params;
-  if (!daytimeHours || daytimeHours.length === 0) {
-    return apiDailyCode;
-  }
-
-  const n = daytimeHours.length;
-
-  const mostFrequentCode = (items: Array<{ weatherCode: number }>): number => {
-    const freq = new Map<number, number>();
-    for (const item of items) {
-      freq.set(item.weatherCode, (freq.get(item.weatherCode) ?? 0) + 1);
-    }
-    let bestCode = items[0].weatherCode;
-    let bestCount = -1;
-    for (const [c, count] of freq.entries()) {
-      if (count > bestCount || (count === bestCount && c > bestCode)) {
-        bestCode = c;
-        bestCount = count;
-      }
-    }
-    return bestCode;
-  };
-
-  // Priority 1: Daytime thunderstorm
-  const stormHours = daytimeHours.filter(h => h.weatherCode === 95 || h.weatherCode === 96 || h.weatherCode === 99);
-  if (stormHours.length > 0) {
-    return mostFrequentCode(stormHours);
-  }
-
-  // Priority 2: Daytime freezing rain (safety hazard)
-  const freezingRainHours = daytimeHours.filter(h =>
-    h.weatherCode === 56 || h.weatherCode === 57 || h.weatherCode === 66 || h.weatherCode === 67
-  );
-  if (freezingRainHours.length > 0) {
-    return mostFrequentCode(freezingRainHours);
-  }
-
-  const daytimePrecip = daytimeHours.reduce((sum, h) => sum + h.precipitation, 0);
-
-  // Priority 3: Daytime snow
-  const snowHours = daytimeHours.filter(h =>
-    (h.weatherCode >= 71 && h.weatherCode <= 77) || h.weatherCode === 85 || h.weatherCode === 86
-  );
-  if (snowHours.length >= 2 || (snowHours.length >= 1 && daytimePrecip >= 0.3)) {
-    return mostFrequentCode(snowHours);
-  }
-
-  // Priority 4: Sustained daytime rain/drizzle/showers or heavy downpour
-  const heavyRainHours = daytimeHours.filter(h =>
-    h.weatherCode === 63 || h.weatherCode === 65 || h.weatherCode === 81 || h.weatherCode === 82
-  );
-  const lightRainHours = daytimeHours.filter(h =>
-    h.weatherCode === 61 || h.weatherCode === 80 || h.weatherCode === 51 || h.weatherCode === 53 || h.weatherCode === 55
-  );
-  const rainHours = [...heavyRainHours, ...lightRainHours];
-
-  const minRainHours = n >= 5 ? Math.max(2, Math.ceil(n * 0.25)) : 1;
-  const sustainedRain = rainHours.length >= minRainHours && daytimePrecip >= 0.5;
-  const heavyEpisode =
-    (heavyRainHours.length >= 2 && daytimePrecip >= 3.0) ||
-    (rainHours.length >= 1 && daytimePrecip >= 5.0);
-
-  if (sustainedRain || heavyEpisode) {
-    if (
-      heavyRainHours.length >= 2 ||
-      (heavyRainHours.length > 0 && heavyRainHours.length >= rainHours.length / 2)
-    ) {
-      return mostFrequentCode(heavyRainHours);
-    }
-    return mostFrequentCode(rainHours);
-  }
-
-  // Priority 5: Persistent daytime fog (>= 35% of daytime hours, min 2h)
-  const fogHours = daytimeHours.filter(h => h.weatherCode === 45 || h.weatherCode === 48);
-  const minFogHours = Math.max(2, Math.ceil(n * 0.35));
-  if (fogHours.length >= minFogHours) {
-    return mostFrequentCode(fogHours);
-  }
-
-  // Priority 6: Representative daytime sky via rounded mean (0=Soleil, 1=Peu nuageux, 2=Éclaircies, 3=Couvert).
-  // Brief isolated rain/fog hours below thresholds count as cloudy (3).
-  const skySum = daytimeHours.reduce((sum, h) => sum + (h.weatherCode <= 3 ? h.weatherCode : 3), 0);
-  return Math.min(3, Math.max(0, Math.round(skySum / n)));
-}
+export { consensus, skyCodeFromCloudCover, computeRepresentativeDailyCode };
 
 // Météo-France returns precipitation_probability as null for all 240 hours on
 // /v1/meteofrance, so this field is always somebody else's. Take it from the
@@ -201,11 +52,17 @@ export function mergeSeries(primary: any, secondary: any, tertiary: any) {
   return primary;
 }
 
+const isStormCode = (code: unknown): boolean => code === 95 || code === 96 || code === 99;
+/** Rain, snow or storm: anything falling, as opposed to sky state or fog. */
+const isActiveCode = (code: unknown): boolean => typeof code === 'number' && code >= 50;
+
 /** Days requested from every model — the UI renders exactly 7 (see the daily loop). */
 const FORECAST_DAYS = 7;
 
 /** Longest the forecast waits for a station observation before shipping without it. */
 export const OBSERVATION_BUDGET_MS = 1500;
+/** Hours over which the gap between the displayed temperature and the models fades out. */
+const ANCHOR_FADE_HOURS = 4;
 /** Beyond this distance a station only informs the temperature, never wind, humidity or rain. */
 export const OBSERVATION_LOCAL_KM = 10;
 
@@ -286,9 +143,9 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
 
   // Primary: Météo-France AROME model (1.3 km resolution over France — highest precision available)
   const currentVars = 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,pressure_msl,visibility';
-  const hourlyVars  = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cape';
+  const hourlyVars  = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cape';
   const stdHourlyVars = `${hourlyVars},uv_index`;
-  const ecmwfHourlyVars = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,cape';
+  const ecmwfHourlyVars = 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,cape';
   const dailyVars   = 'weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,precipitation_probability_max';
   const minuteVars  = 'precipitation,weather_code,lightning_potential';
 
@@ -460,43 +317,17 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
        }
     }
 
-    // 3. Imminent Nowcast Lookahead (within the next hour) to detect starting storms and rain
-    // If either model's hourly forecast for the current hour (startIdx) or next hour (startIdx + 1)
-    // predicts a thunderstorm (95, 96, 99) or rain and the probability is high, upgrade the current weather.
+    // 3. Storm lookahead: the hour in progress and the next one (Open-Meteo stamps
+    // an hour's weather at its END, hence +1/+2). This used to overwrite the
+    // *current* sky, so the hero read "Pluie modérée" or "Orageux" while it was
+    // still dry and the rain card right below said "Sec". What is coming is now
+    // reported separately, in `current.upcoming`.
     const hourlyCodesMF = data.hourly?.weather_code || [];
     const hourlyCodesStd = fallbackData?.hourly?.weather_code || [];
     const hourlyProbMF = data.hourly?.precipitation_probability || [];
-    const hourlyPrecipMF = data.hourly?.precipitation || [];
-
-    const lookaheadIndices = [startIdx, startIdx + 1].filter(idx => idx < hourlyCodesMF.length);
-    let imminentStorm = false;
-    let imminentRainCode = 0;
-
-    for (const idx of lookaheadIndices) {
-      const codeMF = hourlyCodesMF[idx] ?? 0;
-      const codeStd = hourlyCodesStd[idx] ?? 0;
-      const prob = hourlyProbMF[idx] ?? 0;
-      const precip = hourlyPrecipMF[idx] ?? 0;
-
-      const isStormMF = codeMF === 95 || codeMF === 96 || codeMF === 99;
-      const isStormStd = codeStd === 95 || codeStd === 96 || codeStd === 99;
-      if ((isStormMF || isStormStd) && prob >= 35) {
-        imminentStorm = true;
-        break;
-      }
-
-      const isRainMF = (codeMF >= 50 && codeMF <= 69) || (codeMF >= 80 && codeMF <= 84);
-      const isRainStd = (codeStd >= 50 && codeStd <= 69) || (codeStd >= 80 && codeStd <= 84);
-      if ((isRainMF || isRainStd) && (prob >= 40 || precip > 0)) {
-        imminentRainCode = isRainMF ? codeMF : codeStd;
-      }
-    }
-
-    if (imminentStorm) {
-      currentCode = 95; // Display Orageux
-    } else if (imminentRainCode > 0 && (currentCode <= 3 || currentCode === 45 || currentCode === 48)) {
-      currentCode = imminentRainCode; // Display Rain
-    }
+    const stormSoon = [startIdx + 1, startIdx + 2].some(idx =>
+      (isStormCode(hourlyCodesMF[idx]) || isStormCode(hourlyCodesStd[idx])) && (hourlyProbMF[idx] ?? 0) >= 35
+    );
 
     // 4. Dry-sky refinement from observed cloud cover.
     // Only applies to clear/cloudy sky codes (0-3) — never overwrite fog (45, 48)!
@@ -525,24 +356,45 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
     // temperature is used; the models keep the rest.
     const observedLocal = observed && observed.distanceKm <= OBSERVATION_LOCAL_KM ? observed : null;
     const observedRate = observedLocal?.precipitationRateMmH;
-    if (observedRate !== undefined && observedRate > 0 && (currentCode <= 3 || currentCode === 45 || currentCode === 48)) {
-      currentCode = observedRate >= 2.5 ? 63 : 61; // pluie modérée / faible
-    } else if (
-      observedLocal?.sampling === '6min' &&
-      observedRate === 0 &&
-      !imminentStorm &&
-      currentProb < 60 &&
-      [51, 53, 55, 61, 80].includes(currentCode)
-    ) {
-      // Fresh local 6-min station confirms dry ground: demote model's light drizzle/shower to actual sky cover.
-      currentCode = skyCodeFromCloudCover(currentCloudCover, 3, lowCloud, midCloud);
-    }
+
+    // Rain-in-the-hour nowcast from real minutely_15 data; standard blend if MF is null.
+    const extractMinutely = (src: any) =>
+      src?.minutely_15
+        ? parseRealMinutelyRain({
+            time: src.minutely_15.time ?? [],
+            precipitation: src.minutely_15.precipitation ?? [],
+            weather_code: src.minutely_15.weather_code ?? [],
+          })
+        : null;
+
+    // One verdict on "is it raining right now", shared by the hero and the rain card.
+    // No minutely_15 data: the curve stays empty (the card says "indisponible")
+    // rather than being drawn out of a probability.
+    const inProgressCode = hourlyCodesMF[startIdx + 1];
+    const reconciled = reconcileCurrentRain({
+      code: currentCode,
+      skyCode: skyCodeFromCloudCover(currentCloudCover, 3, lowCloud, midCloud),
+      nowcast: extractMinutely(data) ?? extractMinutely(fallbackData) ?? [],
+      observedRate,
+      // Fresh local 6-min station confirms dry ground.
+      stationDry: observedLocal?.sampling === '6min' && observedRate === 0 && currentProb < 60,
+      activeCode: isActiveCode(inProgressCode) ? inProgressCode : undefined,
+    });
+    currentCode = reconciled.code;
+    const rainInTheHour = reconciled.nowcast;
+
+    const firstWet = rainInTheHour.find(slot => slot.intensity !== 'none');
+    const upcoming: CurrentWeather['upcoming'] =
+      isStormCode(currentCode) ? undefined
+      : stormSoon ? { kind: 'storm' }
+      : firstWet && firstWet.minutes > 0 ? { kind: 'rain', inMinutes: firstWet.minutes }
+      : undefined;
 
     // Extract sunrise & sunset times early so current.weatherDesc matches day/night
     const sunriseRaw = data.daily?.sunrise?.[0] || '';
     const sunsetRaw = data.daily?.sunset?.[0] || '';
-    const sunrise = sunriseRaw ? sunriseRaw.split('T')[1]?.substring(0, 5) : '06:00';
-    const sunset = sunsetRaw ? sunsetRaw.split('T')[1]?.substring(0, 5) : '21:30';
+    const sunrise = sunriseRaw ? sunriseRaw.split('T')[1]?.substring(0, 5) : undefined;
+    const sunset = sunsetRaw ? sunsetRaw.split('T')[1]?.substring(0, 5) : undefined;
 
     const ui = getWeatherUI(currentCode, isNightTime(sunrise, sunset));
 
@@ -599,7 +451,11 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       weatherCode: currentCode,
       weatherDesc: ui.label,
       iconName: currentCode.toString(),
-      precipitation: observedLocal?.precipitation1h ?? rawCurrentMF.precipitation ?? rawCurrentStd.precipitation ?? 0,
+      // Over the last hour, whichever source: the station's hourly total, or the
+      // model's (stamped at the end of the hour it sums). `current.precipitation`
+      // is a 15-minute sum and must not be mixed with either.
+      precipitation: observedLocal?.precipitation1h ?? data.hourly?.precipitation?.[startIdx] ?? undefined,
+      upcoming,
       uvIndex: currentUvIndex,
       time: rawCurrentMF.time ?? rawCurrentStd.time ?? ''
     };
@@ -614,6 +470,12 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
         if (lp > (lightningByHour.get(hKey) ?? 0)) lightningByHour.set(hKey, lp);
       }
     }
+
+    // Open-Meteo stamps precipitation, probability and the code derived from them at
+    // the END of the hour they cover, while temperature, cloud and wind are instant
+    // values. A tile reading "14h" is understood as "from 14h on", so its rain is
+    // the one stamped 15h; reading both at the same index showed rain an hour late.
+    const wetIndex = (idx: number): number => idx + 1;
 
     // Map Hourly forecasts (next 12 hours)
     const hourly: HourlyForecastItem[] = [];
@@ -633,6 +495,18 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
         models.blend.hourlyTemp[idx],
       ]) ?? hourlyTemps[idx] ?? null;
 
+    // The hero shows the station, the strip used to show the models: "9,4°" above
+    // "Maint. 7°". The gap measured now is carried into the next hours and fades
+    // out, so the strip starts from the displayed value without a sudden jump.
+    const anchorGap = displayTemp - (hourlyConsensusTemp(startIdx) ?? displayTemp);
+    const anchoredTemp = (idx: number): number | null => {
+      const model = hourlyConsensusTemp(idx);
+      if (idx === startIdx) return displayTemp;
+      const ahead = idx - startIdx;
+      if (model === null || ahead < 0 || ahead >= ANCHOR_FADE_HOURS) return model;
+      return Math.round((model + anchorGap * (1 - ahead / ANCHOR_FADE_HOURS)) * 10) / 10;
+    };
+
     /** Consensus cloud cover for one hourly index, across the three models. */
     const hourlyConsensusCloud = (idx: number): number =>
       consensus([
@@ -643,20 +517,27 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
 
     /** Resolves one hourly slot's weather code with multi-model blending, false-drizzle fix & fog preservation. */
     const resolveHourlyCode = (idx: number): number => {
-      let code = hourlyCodes[idx] ?? 0;
-      const fallbackCode = fallbackData?.hourly?.weather_code?.[idx] ?? 0;
+      const wet = wetIndex(idx);
+      // What falls during the hour, else the sky at its start (rain that has just
+      // ended counts as cloudy; the cloud cover below settles it).
+      const slotCode = (codes: any[] | undefined): number =>
+        isActiveCode(codes?.[wet]) ? codes![wet]
+        : isActiveCode(codes?.[idx]) ? 3
+        : codes?.[idx] ?? 0;
+      let code = slotCode(hourlyCodes);
+      const fallbackCode = slotCode(fallbackData?.hourly?.weather_code);
 
       // 1. Multi-model hourly blending for active rain/storm
       const codeIsDry = code <= 3;
       const fallbackIsActive = (fallbackCode >= 50 && fallbackCode <= 69) || (fallbackCode >= 80 && fallbackCode <= 99);
-      const prob = hourlyProb[idx] ?? fallbackData?.hourly?.precipitation_probability?.[idx] ?? 0;
+      const prob = hourlyProb[wet] ?? fallbackData?.hourly?.precipitation_probability?.[wet] ?? 0;
 
       if (codeIsDry && fallbackIsActive && prob >= 30) {
         code = fallbackCode;
       }
 
       // 2. Fix false drizzle
-      const precip = hourlyPrecip[idx] ?? fallbackData?.hourly?.precipitation?.[idx] ?? 0;
+      const precip = hourlyPrecip[wet] ?? fallbackData?.hourly?.precipitation?.[wet] ?? 0;
       const cloud = hourlyConsensusCloud(idx);
       const hLowCloud = data.hourly?.cloud_cover_low?.[idx] ?? fallbackData?.hourly?.cloud_cover_low?.[idx];
       const hMidCloud = data.hourly?.cloud_cover_mid?.[idx] ?? fallbackData?.hourly?.cloud_cover_mid?.[idx];
@@ -678,11 +559,12 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       const idx = startIdx + j;
       if (idx < hourlyTimes.length) {
         // A slot with no temperature is dropped, not filled with a made-up 15 °C.
-        const hTemp = hourlyConsensusTemp(idx);
+        const hTemp = anchoredTemp(idx);
         if (hTemp === null) continue;
         const timeStr = hourlyTimes[idx];
         const hourLabel = timeStr ? timeStr.split('T')[1].substring(0, 5) : `${(localHour + j) % 24}:00`;
-        const code = resolveHourlyCode(idx);
+        // "Maint." is the hero's own verdict, not a second opinion.
+        const code = j === 0 ? currentCode : resolveHourlyCode(idx);
 
         const hourKey = hourlyTimes[idx]?.substring(0, 13) ?? '';
         const lpMax = lightningByHour.get(hourKey) ?? 0;
@@ -695,8 +577,8 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
           temp: hTemp,
           weatherCode: code,
           iconName: code.toString(),
-          precipitationProbability: hourlyProb[idx] ?? 0,
-          precipitation: hourlyPrecip[idx] ?? 0,
+          precipitationProbability: hourlyProb[wetIndex(idx)] ?? 0,
+          precipitation: hourlyPrecip[wetIndex(idx)] ?? 0,
           windSpeed: hourlyWind[idx] ?? undefined,
           stormRisk
         });
@@ -748,17 +630,17 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
         if (idx < hourlyTimes.length) {
           const timeStr = hourlyTimes[idx];
           const hourLabel = timeStr ? timeStr.split('T')[1].substring(0, 5) : `${h.toString().padStart(2, '0')}:00`;
-          const hCode = resolveHourlyCode(idx);
+          const hCode = idx === startIdx ? currentCode : resolveHourlyCode(idx);
 
-          const dTemp = hourlyConsensusTemp(idx);
+          const dTemp = anchoredTemp(idx);
           if (dTemp === null) continue;
           dailyHourly.push({
             time: hourLabel,
             temp: dTemp,
             weatherCode: hCode,
             iconName: hCode.toString(),
-            precipitationProbability: hourlyProb[idx] ?? 0,
-            precipitation: hourlyPrecip[idx] ?? 0
+            precipitationProbability: hourlyProb[wetIndex(idx)] ?? 0,
+            precipitation: hourlyPrecip[wetIndex(idx)] ?? 0
           });
         }
       }
@@ -824,8 +706,17 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
 
       // Day indexes are offsets from today (daylight, selection, "Auj."), so a
       // day is never skipped from the middle: stop at the first missing one.
-      const tMax = consensus(dayMaxSources) ?? dailyMax[k] ?? null;
-      const tMin = consensus(dayMinSources) ?? dailyMin[k] ?? null;
+      let tMax = consensus(dayMaxSources) ?? dailyMax[k] ?? null;
+      let tMin = consensus(dayMinSources) ?? dailyMin[k] ?? null;
+      if (k === 0 && tMax !== null && tMin !== null) {
+        // A measured temperature outside the forecast range widens the range:
+        // "−1,9° now, min −0,9° today" cannot both be right.
+        const shown = [displayTemp, ...dailyHourly
+          .filter(h => parseInt(h.time, 10) > localHour && parseInt(h.time, 10) < localHour + ANCHOR_FADE_HOURS)
+          .map(h => h.temp)];
+        tMax = Math.max(tMax, ...shown);
+        tMin = Math.min(tMin, ...shown);
+      }
       if (tMax === null || tMin === null) {
         if (k === 0) throw new Error('Températures du jour indisponibles.');
         break;
@@ -859,38 +750,21 @@ export async function fetchWeatherData(commune: Commune, signal?: AbortSignal): 
       });
     }
 
-    // Use real minutely_15 data for precise rain-in-the-hour nowcast; fall back to standard blend if MF is null
-    const extractMinutely = (src: any) =>
-      src?.minutely_15
-        ? parseRealMinutelyRain({
-            time: src.minutely_15.time ?? [],
-            precipitation: src.minutely_15.precipitation ?? [],
-            weather_code: src.minutely_15.weather_code ?? [],
-          })
-        : null;
-    const realRain = extractMinutely(data) ?? extractMinutely(fallbackData);
-    // No minutely_15 data: leave it empty (the card says "indisponible") rather than
-    // draw a rain curve out of a probability.
-    const rainInTheHour = realRain ?? [];
-    // If a local station is actively measuring rain right now, reflect it on the +0m bar
-    if (observedRate !== undefined && observedRate > 0 && rainInTheHour.length > 0 && rainInTheHour[0].intensity === 'none') {
-      rainInTheHour[0] = {
-        minutes: rainInTheHour[0].minutes,
-        intensity: observedRate >= 2.5 ? 'heavy' : observedRate >= 0.5 ? 'moderate' : 'light',
-        percentage: observedRate >= 2.5 ? 85 : observedRate >= 0.5 ? 58 : 30,
-      };
+    // Risk over the next 24 hours, hour by hour, plus what is measured right now.
+    // It used to be computed from current conditions alone, so a storm forecast for
+    // the afternoon read "Verte, RAS" at noon.
+    const riskHours = buildRiskHours(data.hourly, startIdx, RISK_HORIZON_HOURS, resolveHourlyCode);
+    if (riskHours.length > 0) {
+      const now = riskHours[0];
+      const highest = (a?: number | null, b?: number | null) =>
+        a == null ? b ?? null : b == null ? a : Math.max(a, b);
+      now.temp = displayTemp;
+      now.windSpeed = highest(now.windSpeed, current.windSpeed);
+      now.windGusts = highest(now.windGusts, current.windGusts);
+      now.precipitation = highest(now.precipitation, observedLocal?.precipitation1h);
+      if (isStormCode(currentCode)) now.weatherCode = highest(now.weatherCode, currentCode);
     }
-
-    // Dynamic Vigilance Status calculation — includes today's accumulated
-    // rain and current wind gusts for a more realistic risk assessment.
-    const vigilance = calculateVigilance(
-      current.temperature,
-      current.windSpeed,
-      current.weatherCode,
-      current.precipitation,
-      daily[0]?.precipitationSum,
-      current.windGusts
-    );
+    const vigilance = assessOutlook(riskHours, daily[0]?.precipitationSum);
 
     return {
       city: commune.nom,

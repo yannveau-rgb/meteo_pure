@@ -891,7 +891,9 @@ export async function syncPushSubscription(
           morningBriefEnabled: prefs?.morningBriefEnabled,
           currentConditions: weather ? {
             temperature: weather.current.temperature,
-            precipitation: weather.current.precipitation,
+            // The server reads this as "is it raining right now"; `precipitation`
+            // is an hourly total and stays positive long after the rain stopped.
+            precipitation: weather.current.weatherCode >= 50 ? Math.max(0.1, weather.current.precipitation ?? 0) : 0,
             weatherCode: weather.current.weatherCode
           } : null
         })

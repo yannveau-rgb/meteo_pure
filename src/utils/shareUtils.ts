@@ -350,14 +350,6 @@ export async function generateElementDataUrl(elementId: string): Promise<string>
           clonedDoc.head?.appendChild(styleEl);
         }
 
-        // Same faces, but with data URIs: the clone can resolve them without a
-        // network fetch, so text is measured with Inter instead of a fallback.
-        if (false && stillFontCss) {
-          const fontEl = clonedDoc.createElement('style');
-          fontEl.type = 'text/css';
-          fontEl.appendChild(clonedDoc.createTextNode(stillFontCss));
-          clonedDoc.head?.appendChild(fontEl);
-        }
 
 
         const docElement = clonedDoc.getElementById(captureId);

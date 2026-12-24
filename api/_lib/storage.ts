@@ -68,7 +68,10 @@ export interface StoredSubscription {
   prevHot: boolean;
   prevRain: boolean;
   prevStorm: boolean;
+  /** Last risk level announced (see settleVigilance), not merely the last computed. */
   prevVigilance: string;
+  /** Last time the computed level was at or above `prevVigilance`. */
+  vigilanceSeenAt?: string;
   lastBriefDate: string;
   lastChristmasDate: string;
   lastMonthlyXmasDate?: string;
