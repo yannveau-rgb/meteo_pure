@@ -38,7 +38,7 @@ describe('calculateVigilance', () => {
 
   it('flags rain orange for 15 mm in one hour (hourly thresholds)', () => {
     const v = calculateVigilance(18, 10, 80, 15);
-    const rain = v.categories.find(c => c.name === 'Inondation / Pluie-Inondation');
+    const rain = v.categories.find(c => c.name === 'Pluie-inondation');
     expect(rain?.level).toBe('orange');
   });
 });

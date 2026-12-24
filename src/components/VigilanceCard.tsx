@@ -4,6 +4,7 @@ import { VigilanceStatus } from '../types';
 import { ShieldAlert, X, Sun } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getLevelStyle } from '../utils/levelStyles';
+import { formatPeak, topCategory as findTopCategory } from '../utils/riskOutlook';
 import { useModalA11y } from '../hooks/useModalA11y';
 
 interface VigilanceCardProps {
@@ -17,10 +18,8 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
   const modalRef = useModalA11y(isOpen, () => setIsOpen(false));
 
   const activeColor = getLevelStyle(vigilance.globalLevel);
-  const levelRank = { red: 3, orange: 2, yellow: 1, green: 0 } as const;
-  const topCategory = vigilance.categories
-    .filter((c) => c.level !== 'green')
-    .sort((a, b) => levelRank[b.level] - levelRank[a.level])[0];
+  const topCategory = findTopCategory(vigilance);
+  const peak = formatPeak(topCategory?.peakAt);
 
   return (
     <>
@@ -31,8 +30,8 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
         aria-haspopup="dialog"
         className="card w-full text-left flex flex-col justify-between cursor-pointer transition-all duration-300 hover:brightness-110 active:scale-[0.98] min-h-40 focus:outline-none focus:ring-2 focus:ring-sky-400/60"
       >
-        <div className="flex justify-between items-center text-[11px] text-white/65 uppercase tracking-widest leading-none select-none w-full">
-          <span className="whitespace-nowrap">Vigilance</span>
+        <div className="flex justify-between items-center select-none w-full">
+          <span className="kicker whitespace-nowrap !tracking-[0.06em]">Risque · 24 h</span>
           <ShieldAlert className={`w-3.5 h-3.5 shrink-0 ${activeColor.accentText}`} />
         </div>
 
@@ -46,8 +45,9 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
           <span className={`text-2xl sm:text-3xl font-black tracking-wide drop-shadow-[0_2px_10px_rgba(255,255,255,0.1)] ${activeColor.accentText}`}>
             {activeColor.label}
           </span>
-          <span className="text-[11px] font-semibold text-white/65 uppercase tracking-wider mt-1 whitespace-nowrap truncate max-w-full">
-            {vigilance.globalLevel !== 'green' ? (topCategory?.name || 'Détails') : 'RAS'}
+          <span className="text-[12px] font-semibold text-white/85 mt-1 text-center leading-tight">
+            {topCategory ? topCategory.name : 'Rien à signaler'}
+            {peak && <span className="block text-white/75 font-medium">{peak}</span>}
           </span>
         </div>
       </button>
@@ -76,12 +76,13 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
                 <div className="flex justify-between items-center border-b border-white/15 px-5 py-4 shrink-0">
                   <div className="flex items-center gap-2">
                     <ShieldAlert className={`w-5 h-5 ${vigilance.globalLevel !== 'green' ? 'text-amber-400 animate-pulse' : 'text-emerald-400'}`} />
-                    <h3 id="vigilance-modal-title" className="text-base font-bold text-white">Détails Vigilance</h3>
+                    <h3 id="vigilance-modal-title" className="text-base font-bold text-white">Risque estimé sur 24 h</h3>
                   </div>
                   <button
                     onClick={() => setIsOpen(false)}
-                    className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-400/60"
+                    className="icon-btn"
                     type="button"
+                    aria-label="Fermer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -92,12 +93,12 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
                   <div className={`p-4 rounded-2xl border flex items-start gap-3 ${activeColor.outline}`}>
                     <div className={`w-3.5 h-3.5 rounded-full mt-1 shrink-0 ${activeColor.dot}`} />
                     <div>
-                      <h4 className={`font-bold text-sm ${activeColor.accentText}`}>Vigilance : niveau {activeColor.label}</h4>
+                      <h4 className={`font-bold text-sm ${activeColor.accentText}`}>Niveau {activeColor.label.toLowerCase()}{peak && ` · ${peak}`}</h4>
                       <p className="text-xs leading-relaxed mt-1 text-white/80">
                         {vigilance.globalLevel === 'red' && "Alerte maximale. Des phénomènes météorologiques exceptionnels de très forte intensité sont prévus."}
                         {vigilance.globalLevel === 'orange' && "Soyez très vigilants. Des phénomènes météorologiques dangereux sont prévus."}
                         {vigilance.globalLevel === 'yellow' && "Soyez attentifs si vous pratiquez des activités sensibles au risque météorologique."}
-                        {vigilance.globalLevel === 'green' && "Aucune vigilance particulière requise pour les prochaines 24 heures."}
+                        {vigilance.globalLevel === 'green' && "Aucun phénomène dangereux dans nos prévisions pour les prochaines 24 heures."}
                       </p>
                     </div>
                   </div>
@@ -148,7 +149,8 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
                               {catColor.label}
                             </span>
                           </div>
-                          <p className="text-xs text-white/70 mt-1.5 leading-relaxed">
+                          <p className="text-xs text-white/80 mt-1.5 leading-relaxed">
+                            {cat.peakAt && <strong className="text-white">{`${formatPeak(cat.peakAt).replace(/^./, (c) => c.toUpperCase())}. `}</strong>}
                             {cat.description}
                           </p>
                           {cat.level !== 'green' && (
@@ -165,8 +167,9 @@ export default function VigilanceCard({ vigilance, uvIndex }: VigilanceCardProps
 
                 {/* FIXED INTERNAL FOOTER */}
                 <div className="px-5 py-4 border-t border-white/15 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between shrink-0">
-                  <span className="text-[11px] text-white/50 select-none">
-                    Niveaux estimés par Météo Pure d'après les modèles Météo-France (AROME). Vigilance officielle : vigilance.meteofrance.fr
+                  <span className="text-[11px] text-white/75 select-none">
+                    Niveaux estimés par Météo Pure d'après les prévisions, pas la vigilance officielle.{' '}
+                    <a href="https://vigilance.meteofrance.fr" target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">Voir celle de Météo-France</a>
                   </span>
                   <button
                     type="button"

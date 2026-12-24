@@ -25,12 +25,12 @@ function ClimateComparison({
     warmer: {
       color: "text-amber-300",
       badgeColor: "bg-red-500/20 text-red-200 border-red-500/35",
-      label: "Anomalie chaude",
+      label: "Plus chaud",
     },
     colder: {
       color: "text-sky-300",
       badgeColor: "bg-blue-500/20 text-blue-200 border-blue-500/35",
-      label: "Anomalie froide",
+      label: "Plus froid",
     },
     normal: {
       color: "text-emerald-300",
@@ -55,17 +55,17 @@ function ClimateComparison({
       <div className="flex justify-between items-center border-b border-white/10 pb-2.5 gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Thermometer className="w-4 h-4 text-sky-300 shrink-0" />
-          <h3 className="text-xs font-bold uppercase tracking-wider text-sky-200 truncate">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-sky-200 truncate">
             Normales · {stats.monthName}
-          </h3>
+          </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentStatus.badgeColor}`}>
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${currentStatus.badgeColor}`}>
             {currentStatus.label}
           </span>
           <InfoBadge
             label="Écart moyen face aux normales 1991-2020, estimées d'après 5 stations de référence et corrigées de l'altitude. Indicatif."
-            className="text-white/55 hover:text-white/90 inline-flex items-center p-0.5"
+            className="text-white/75 hover:text-white/90 inline-flex items-center p-0.5"
           >
             <Info className="w-3.5 h-3.5" />
           </InfoBadge>
@@ -76,12 +76,12 @@ function ClimateComparison({
       <div className="grid grid-cols-2 gap-3">
         {/* Box 1: Min */}
         <div className="tile flex flex-col justify-between">
-          <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">Min</span>
+          <span className="text-[11px] text-white/80 font-bold uppercase tracking-wider">Min</span>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-xl font-extrabold tabular-figures">{Math.round(currentMin * 10) / 10}°</span>
           </div>
           <div className="mt-1.5 pt-1.5 border-t border-white/5 flex justify-between items-center text-[11px] tabular-figures">
-            <span className="text-white/60">Norm. {stats.normalMin}°</span>
+            <span className="text-white/80">Norm. {stats.normalMin}°</span>
             <span className={`font-bold ${stats.deviationMin > 1.2 ? 'text-rose-300' : stats.deviationMin < -1.2 ? 'text-sky-300' : 'text-emerald-300'}`}>
               {stats.deviationMin === 0 ? '±0°' : formatDiff(stats.deviationMin)}
             </span>
@@ -90,12 +90,12 @@ function ClimateComparison({
 
         {/* Box 2: Max */}
         <div className="tile flex flex-col justify-between">
-          <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">Max</span>
+          <span className="text-[11px] text-white/80 font-bold uppercase tracking-wider">Max</span>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-xl font-extrabold tabular-figures">{Math.round(currentMax * 10) / 10}°</span>
           </div>
           <div className="mt-1.5 pt-1.5 border-t border-white/5 flex justify-between items-center text-[11px] tabular-figures">
-            <span className="text-white/60">Norm. {stats.normalMax}°</span>
+            <span className="text-white/80">Norm. {stats.normalMax}°</span>
             <span className={`font-bold ${stats.deviationMax > 1.2 ? 'text-rose-300' : stats.deviationMax < -1.2 ? 'text-sky-300' : 'text-emerald-300'}`}>
               {stats.deviationMax === 0 ? '±0°' : formatDiff(stats.deviationMax)}
             </span>
@@ -105,7 +105,7 @@ function ClimateComparison({
 
       {/* Visual Slide Gauge Comparative Scale */}
       <div className="bg-slate-900/40 p-2.5 rounded-2xl border border-white/5 space-y-2">
-        <div className="flex justify-between items-center text-[10px] text-white/50 uppercase font-extrabold">
+        <div className="flex justify-between items-center text-[11px] text-white/75 uppercase font-extrabold">
           <span>Froid</span>
           <span className={currentStatus.color}>Normal</span>
           <span>Chaud</span>

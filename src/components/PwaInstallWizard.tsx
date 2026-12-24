@@ -107,7 +107,7 @@ export default function PwaInstallWizard({
                       </div>
                       <div>
                         <h5 className="text-[12px] font-bold text-white">Prêt pour l'installation rapide</h5>
-                        <p className="text-[11px] text-white/70 leading-snug mt-0.5">
+                        <p className="text-[11px] text-white/80 leading-snug mt-0.5">
                           Votre navigateur Android est compatible avec le lanceur automatique.
                         </p>
                       </div>
@@ -216,7 +216,7 @@ export default function PwaInstallWizard({
                       </div>
                       <div>
                         <h5 className="text-[12px] font-bold text-white">Chrome / Edge prêt</h5>
-                        <p className="text-[11px] text-white/70 mt-0.5">
+                        <p className="text-[11px] text-white/80 mt-0.5">
                           Un raccourci natif pour Windows ou macOS peut être créé.
                         </p>
                       </div>

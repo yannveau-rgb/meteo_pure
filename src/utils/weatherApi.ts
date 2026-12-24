@@ -79,6 +79,8 @@ export function withBudget<T>(promise: Promise<T>, ms: number, fallback: T): Pro
 
 /**
  * Search French communes by name via the official geo.api.gouv.fr.
+ * Throws on failure: "service indisponible" and "aucune commune" are two
+ * different answers, and returning [] for both hid the first one.
  */
 export async function searchFrenchCommunes(query: string): Promise<Commune[]> {
   if (!query || query.trim().length < 2) return [];
@@ -91,7 +93,7 @@ export async function searchFrenchCommunes(query: string): Promise<Commune[]> {
     return await response.json();
   } catch (error) {
     console.error('Error searching communes:', error);
-    return [];
+    throw error;
   }
 }
 

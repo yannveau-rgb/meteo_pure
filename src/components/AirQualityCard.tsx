@@ -19,8 +19,8 @@ const SEVERITY_STYLES: Record<string, string> = {
 };
 
 const POLLEN_STYLES: Record<PollenLevel, string> = {
-  none: 'text-white/60 bg-white/5 border-white/10',
-  low: 'text-white/60 bg-white/5 border-white/10',
+  none: 'text-white/80 bg-white/5 border-white/10',
+  low: 'text-white/80 bg-white/5 border-white/10',
   moderate: 'text-amber-300 bg-amber-500/15 border-amber-400/30',
   high: 'text-orange-300 bg-orange-500/15 border-orange-400/30',
   veryHigh: 'text-red-300 bg-red-500/15 border-red-400/30',
@@ -51,7 +51,7 @@ export default function AirQualityCard({ data }: AirQualityCardProps) {
         <div className="flex items-center justify-between">
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-semibold tabular-figures">{Math.round(data.aqi!)}</span>
-            <span className="text-[11px] text-white/65 font-medium uppercase tracking-wider">indice europ.</span>
+            <span className="text-[11px] text-white/80 font-medium uppercase tracking-wider">indice europ.</span>
           </div>
           <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${SEVERITY_STYLES[band.severity]}`}>
             {band.label}
@@ -61,7 +61,7 @@ export default function AirQualityCard({ data }: AirQualityCardProps) {
 
       {notable.length > 0 ? (
         <div className="space-y-1.5 pt-1 border-t border-white/5">
-          <div className="flex items-center gap-1.5 text-[11px] text-white/65 font-semibold uppercase tracking-wider">
+          <div className="flex items-center gap-1.5 text-[11px] text-white/80 font-semibold uppercase tracking-wider">
             <Flower2 className="w-3 h-3 text-lime-300" />
             <span>Pollens actifs</span>
           </div>
@@ -78,7 +78,7 @@ export default function AirQualityCard({ data }: AirQualityCardProps) {
           </div>
         </div>
       ) : (
-        <p className="text-[11px] text-white/65 pt-1 border-t border-white/5">
+        <p className="text-[11px] text-white/80 pt-1 border-t border-white/5">
           Aucun pollen notable aujourd'hui
         </p>
       )}

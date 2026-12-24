@@ -240,29 +240,6 @@
   transform: rotate(-15deg);
 }
 
-/* 3D Glass Tubes / Cylinders for rain progress chart */
-.rain-glass-tube {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1.5px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 
-    inset -4px -4px 10px rgba(255, 255, 255, 0.1),
-    inset 4px 4px 10px rgba(0, 0, 0, 0.05),
-    0 4px 10px rgba(147, 197, 253, 0.1);
-  border-radius: 12px;
-  overflow: hidden;
-  position: relative;
-}
-
-.rain-liquid-fill {
-  background: linear-gradient(to top, #0284c7 0%, #38bdf8 80%, #7dd3fc 100%);
-  box-shadow: 
-    inset -3px 0 6px rgba(0, 0, 0, 0.2),
-    inset 3px 0 6px rgba(255, 255, 255, 0.4),
-    0 0 10px rgba(56, 189, 248, 0.4);
-  border-radius: 12px 12px 0 0;
-  position: relative;
-}
-
 /* Glass slider bar styles */
 .slider-track-glass {
   height: 4px;
@@ -286,8 +263,8 @@
    transparaître les couleurs diurnes/nocturnes de CelestialSky */
 .glass-premium {
   background: rgba(15, 23, 42, 0.28);
-  backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
   position: relative;
@@ -333,7 +310,8 @@
     justify-content: space-between;
     box-sizing: border-box;
     padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+    --shell-pad-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+    padding-bottom: var(--shell-pad-bottom);
     padding-left: 1.25rem;
     padding-right: 1.25rem;
   }
@@ -345,19 +323,25 @@
       border-radius: 2.5rem;
       border: 1px solid rgba(255, 255, 255, 0.2);
       background: rgba(255, 255, 255, 0.05);
-      backdrop-filter: blur(24px);
       -webkit-backdrop-filter: blur(24px);
+      backdrop-filter: blur(24px);
       box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45);
       padding: 1.5rem;
+      --shell-pad-bottom: 1.5rem;
     }
+  }
+
+  /* Real desktop: two columns instead of a phone in the middle of the screen. */
+  @media (min-width: 1024px) {
+    .app-shell { max-width: 60rem; }
   }
 
   /* Outer section card. */
   .card {
     position: relative;
-    background: rgba(15, 23, 42, 0.3);
-    backdrop-filter: blur(20px) saturate(140%);
+    background: rgba(15, 23, 42, 0.42);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 1.5rem;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
@@ -393,14 +377,14 @@
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: rgba(186, 230, 253, 0.9);
+    color: rgb(208, 238, 254);
     line-height: 1.2;
   }
 
   .meta {
     font-size: 0.75rem; /* 12px */
     line-height: 1.4;
-    color: rgba(255, 255, 255, 0.62);
+    color: rgba(255, 255, 255, 0.78);
   }
 
   .value {
@@ -474,7 +458,7 @@
     border-radius: 0.75rem;
     font-size: 0.75rem; /* 12px */
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(255, 255, 255, 0.82);
     cursor: pointer;
     transition: background-color 0.2s ease, color 0.2s ease;
   }
@@ -900,10 +884,31 @@
 }
 
 
-/* Les tuiles qui défilent sous la barre du bas se terminent par une coupure nette
-   (tuile « tronquée » + trait). Un fondu sur les derniers pixels adoucit la
-   coupure, quel que soit le thème. */
-#main-content {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
+/* Ciel vivant : le soleil passe derrière le texte de l'accueil au fil de la
+   journée. Un halo sombre garde le texte blanc lisible, même sur le disque. */
+html:not([data-theme]) .hero-root {
+  text-shadow: 0 0 2px rgba(12, 32, 78, 0.75), 0 1px 8px rgba(12, 32, 78, 0.6);
+}
+html:not([data-theme]) .hero-root svg {
+  filter: drop-shadow(0 0 2px rgba(12, 32, 78, 0.6));
+}
+
+/* Le contenu défile SOUS la barre de navigation, flottante et floutée, au lieu de
+   s'arrêter net au-dessus. Pas de `mask` ici : un masque isole ses enfants du
+   ciel, et supprimait le flou de verre de toutes les cartes. Pour la même raison,
+   `-webkit-backdrop-filter` se place toujours AVANT `backdrop-filter` : dans
+   l'autre ordre, le build ne garde que la version préfixée, ignorée par Chrome. */
+.app-shell { --nav-gap: calc(env(safe-area-inset-bottom, 0px) + 0.5rem); }
+@media (min-width: 640px) { .app-shell { --nav-gap: 1.25rem; } }
+
+.app-shell #main-content {
+  margin-bottom: calc(-1 * var(--shell-pad-bottom));
+  padding-bottom: calc(var(--nav-gap) + 4.5rem);
+}
+.app-shell #tab-navigation-panel {
+  position: absolute;
+  bottom: var(--nav-gap);
+  left: 1.25rem;
+  right: 1.25rem;
+  width: auto;
 }

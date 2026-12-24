@@ -76,6 +76,8 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
         setShowDropdown(results.length > 0);
       } catch (err) {
         console.error('Failed to search communes in comparison', err);
+        setSearchResults([]);
+        setErrorMsg('La recherche ne répond pas. Vérifiez votre connexion et réessayez.');
       } finally {
         setIsSearching(false);
       }
@@ -131,7 +133,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
     if (t1 > 30 && t2 > 30) {
       return {
         title: "🔥 Double canicule critique !",
-        text: `C'est une fournaise générale à ${currentCommune.nom} (${t1}°C) comme à ${comparedCommune.nom} (${t2}°C) ! Notre station conseille instamment de s'hydrater de manière... récréative ou glacée à l'ombre.`
+        text: `C'est une fournaise générale à ${currentCommune.nom} (${t1}°C) comme à ${comparedCommune.nom} (${t2}°C) ! On conseille vivement de s'hydrater de manière... récréative ou glacée à l'ombre.`
       };
     }
 
@@ -188,10 +190,10 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
             <ArrowRightLeft className="w-5 h-5 text-sky-400 rotate-45" />
-            Double station AROME
+            Comparer deux villes
           </h2>
-          <p className="kicker text-white/70 mt-1">
-            Comparatif instantané multi-villes
+          <p className="kicker text-white/80 mt-1">
+            Météo actuelle côte à côte
           </p>
         </div>
         <span className="pill !bg-sky-500/20 !border-sky-500/30 !text-sky-300">
@@ -211,7 +213,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
             onChange={(e) => setSearchQuery(e.target.value)}
             onFocus={() => setShowDropdown(searchResults.length > 0)}
           />
-          <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/60">
+          <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/80">
             {isSearching ? (
               <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
             ) : (
@@ -239,7 +241,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                     <Building2 className="w-4 h-4 text-sky-400" />
                     <div>
                       <span className="font-semibold text-white">{commune.nom}</span>
-                      <span className="text-[11px] text-white/50 ml-2 font-mono">({commune.codesPostaux[0]})</span>
+                      <span className="text-[11px] text-white/75 ml-2 font-mono">({commune.codesPostaux[0]})</span>
                     </div>
                   </div>
                   <span className="pill uppercase font-mono">
@@ -254,7 +256,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
 
       {/* Preset Suggestions */}
       <div className="space-y-1.5">
-        <span className="kicker text-white/50">Comparaisons rapides</span>
+        <span className="kicker text-white/75">Comparaisons rapides</span>
         <div className="flex flex-wrap gap-2">
           {PRESET_COMMUNES.map((preset) => {
             const isSelf = preset.nom.toLowerCase() === currentCommune.nom.toLowerCase();
@@ -293,7 +295,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
               className="flex-1 flex flex-col items-center justify-center py-12 space-y-3"
             >
               <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
-              <p className="text-xs text-white/60 font-mono">Consultation des ballons sondes...</p>
+              <p className="text-xs text-white/80 font-mono">Consultation des ballons sondes...</p>
             </motion.div>
           ) : errorMsg ? (
             <motion.div
@@ -325,9 +327,9 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                     <span className="text-3xl font-extralight tracking-tighter text-white tabular-figures">
                       {Math.round(currentWeather.current.temperature)}
                     </span>
-                    <span className="text-[12px] text-white/70 ml-0.5">°C</span>
+                    <span className="text-[12px] text-white/80 ml-0.5">°C</span>
                   </div>
-                  <span className="text-[11px] text-white/60 font-semibold truncate max-w-full">
+                  <span className="text-[11px] text-white/80 font-semibold truncate max-w-full">
                     {getWeatherUI(currentWeather.current.weatherCode, isNightTime(currentWeather.sunrise, currentWeather.sunset)).label}
                   </span>
                 </div>
@@ -345,9 +347,9 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                     <span className="text-3xl font-extralight tracking-tighter text-white tabular-figures">
                       {Math.round(comparedWeather.current.temperature)}
                     </span>
-                    <span className="text-[12px] text-white/70 ml-0.5">°C</span>
+                    <span className="text-[12px] text-white/80 ml-0.5">°C</span>
                   </div>
-                  <span className="text-[11px] text-white/60 font-semibold truncate max-w-full">
+                  <span className="text-[11px] text-white/80 font-semibold truncate max-w-full">
                     {getWeatherUI(comparedWeather.current.weatherCode, isNightTime(comparedWeather.sunrise, comparedWeather.sunset)).label}
                   </span>
                 </div>
@@ -364,7 +366,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center text-[11px] text-slate-300">
                     <span className="font-mono tabular-figures">{Math.round(currentWeather.current.temperature)}°C</span>
-                    <span className="flex items-center gap-1 text-[11px] text-white/60 font-medium uppercase">
+                    <span className="flex items-center gap-1 text-[11px] text-white/80 font-medium uppercase">
                       <Thermometer className="w-3 h-3 text-red-400" /> Température
                     </span>
                     <span className="font-mono tabular-figures">{Math.round(comparedWeather.current.temperature)}°C</span>
@@ -391,7 +393,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center text-[11px] text-slate-300">
                     <span className="font-mono tabular-figures">{fmtPct(currentWeather.current.humidity)}</span>
-                    <span className="flex items-center gap-1 text-[11px] text-white/60 font-medium uppercase">
+                    <span className="flex items-center gap-1 text-[11px] text-white/80 font-medium uppercase">
                       <Droplets className="w-3 h-3 text-sky-400" /> Humidité
                     </span>
                     <span className="font-mono tabular-figures">{fmtPct(comparedWeather.current.humidity)}</span>
@@ -418,7 +420,7 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center text-[11px] text-slate-300">
                     <span className="font-mono tabular-figures">{fmtKmh(currentWeather.current.windSpeed)}</span>
-                    <span className="flex items-center gap-1 text-[11px] text-white/60 font-medium uppercase">
+                    <span className="flex items-center gap-1 text-[11px] text-white/80 font-medium uppercase">
                       <Wind className="w-3 h-3 text-emerald-400" /> Vent
                     </span>
                     <span className="font-mono tabular-figures">{fmtKmh(comparedWeather.current.windSpeed)}</span>
@@ -474,12 +476,12 @@ export default function CityComparison({ currentCommune, currentWeather }: CityC
               exit={{ opacity: 0 }}
               className="flex-1 flex flex-col items-center justify-center py-14 text-center space-y-4"
             >
-              <div className="w-16 h-16 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/60">
+              <div className="w-16 h-16 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/80">
                 <ArrowRightLeft className="w-8 h-8 animate-pulse text-sky-400" />
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-white">Aucune ville cible sélectionnée</h3>
-                <p className="text-[12px] text-white/50 px-8 mt-1.5 leading-relaxed">
+                <p className="text-[12px] text-white/75 px-8 mt-1.5 leading-relaxed">
                   Utilisez la recherche ci-dessus ou choisissez l'une des suggestions rapides pour comparer immédiatement {currentCommune.nom} à une autre ville.
                 </p>
               </div>

@@ -7,8 +7,12 @@ export function useCitySearch() {
   const [searchResults, setSearchResults] = useState<Commune[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showSearchList, setShowSearchList] = useState(false);
+  /** Outcome of the last completed search; null while typing or searching. */
+  const [searchOutcome, setSearchOutcome] = useState<'found' | 'empty' | 'error' | null>(null);
 
   useEffect(() => {
+    setSearchOutcome(null);
+    let stale = false; // a slow answer must not overwrite a newer query's
     if (searchQuery.trim().length < 2) {
       setSearchResults([]);
       return;
@@ -16,20 +20,26 @@ export function useCitySearch() {
     const delay = setTimeout(async () => {
       setIsSearching(true);
       try {
-        setSearchResults(await searchFrenchCommunes(searchQuery));
+        const results = await searchFrenchCommunes(searchQuery);
+        if (stale) return;
+        setSearchResults(results);
+        setSearchOutcome(results.length > 0 ? 'found' : 'empty');
       } catch (err) {
+        if (stale) return;
         console.error(err);
+        setSearchResults([]);
+        setSearchOutcome('error');
       } finally {
-        setIsSearching(false);
+        if (!stale) setIsSearching(false);
       }
     }, 400);
-    return () => clearTimeout(delay);
+    return () => { stale = true; clearTimeout(delay); };
   }, [searchQuery]);
 
   return {
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
-    isSearching,
+    isSearching, searchOutcome,
     showSearchList, setShowSearchList,
   };
 }

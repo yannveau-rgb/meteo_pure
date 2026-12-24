@@ -226,7 +226,7 @@ function RainRadar({ latitude, longitude, cityName }: RainRadarProps) {
           <div className="flex flex-col items-center justify-center text-center p-8 h-[240px] bg-white/10 border-y border-white/20">
             <CloudOff className="w-10 h-10 text-white mb-2" />
             <p className="text-sm text-white font-semibold">Radar indisponible.</p>
-            <p className="text-[11px] text-white/60 mt-1">RainViewer ne répond pas pour le moment.</p>
+            <p className="text-[11px] text-white/80 mt-1">RainViewer ne répond pas pour le moment.</p>
           </div>
         ) : (
           <div ref={containerRef} style={{ height: '240px' }} className="w-full" />
@@ -245,7 +245,7 @@ function RainRadar({ latitude, longitude, cityName }: RainRadarProps) {
             className="w-full h-1 accent-sky-400 cursor-pointer"
             aria-label="Curseur radar"
           />
-          <div className="flex justify-between text-[11px] text-white/60 font-bold">
+          <div className="flex justify-between text-[11px] text-white/80 font-bold">
             <span>{formatFrameLabel(frames[0])}</span>
             {pastCount < frames.length && (
               <span className="text-amber-400/70">◆ Prévu ({frames.length - pastCount} pas)</span>
@@ -253,7 +253,7 @@ function RainRadar({ latitude, longitude, cityName }: RainRadarProps) {
             <span>{formatFrameLabel(frames[frames.length - 1])}</span>
           </div>
           {pastCount === frames.length && (
-            <p className="text-[11px] text-white/50 leading-snug">
+            <p className="text-[11px] text-white/75 leading-snug">
               Observations passées uniquement (mosaïque de radars, source RainViewer) : le radar ne prévoit pas la suite.
               Pour l'heure qui vient, voyez « Pluie dans l'heure ».
             </p>

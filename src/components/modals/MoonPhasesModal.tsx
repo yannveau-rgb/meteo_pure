@@ -42,13 +42,13 @@ export default function MoonPhasesModal({ isOpen, onClose }: MoonPhasesModalProp
                   <div className="flex items-center gap-3">
                     <span className="text-2xl drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]">{moon.emoji}</span>
                     <div className="flex flex-col">
-                      <span className="text-xs text-white/50 font-bold uppercase tracking-wider">
+                      <span className="text-xs text-white/75 font-bold uppercase tracking-wider">
                         {index === 0 ? "Aujourd'hui" : index === 1 ? "Demain" : moon.date.toLocaleDateString('fr-FR', { weekday: 'long' })}
                       </span>
                       <span className="text-sm text-white font-medium">{moon.name}</span>
                     </div>
                   </div>
-                  <div className="text-[11px] text-white/60 font-mono">
+                  <div className="text-[11px] text-white/80 font-mono">
                     {Math.round(moon.phase * 100)}%
                   </div>
                 </div>

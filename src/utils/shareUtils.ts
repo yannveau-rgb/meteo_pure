@@ -255,6 +255,18 @@ export async function generateElementDataUrl(elementId: string): Promise<string>
   const captureId = 'cloned-forecast-capture';
   clonedElement.id = captureId;
   clonedElement.style.opacity = '1';
+  // Final geometry set before measuring: the height passed to html2canvas is this
+  // clone's, and padding added later (in onclone) used to cut the bottom off.
+  clonedElement.style.boxSizing = 'border-box';
+  clonedElement.style.width = '480px';
+  clonedElement.style.padding = '28px';
+  if (elementId === 'today-weather-widget') {
+    // The desktop two-column layout follows the viewport, not this 480px image.
+    clonedElement.style.display = 'flex';
+    clonedElement.style.alignItems = 'stretch';
+  }
+  // Header meant for the image only: on screen the hero already says it.
+  clonedElement.querySelectorAll<HTMLElement>('[data-share-only]').forEach((el) => { el.style.display = 'block'; });
   
   // 3. Append to body so it gets correct style computations from stylesheets
   tempContainer.appendChild(clonedElement);

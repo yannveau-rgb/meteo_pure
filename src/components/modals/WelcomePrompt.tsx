@@ -38,7 +38,7 @@ export default function WelcomePrompt({ isOpen, onDismiss, onUseLocation }: Welc
             </div>
 
             <h2 id="welcome-prompt-title" className="text-2xl font-bold text-white mb-3 z-10">Météo Locale</h2>
-            <p className="text-white/70 text-sm font-medium mb-8 z-10 leading-relaxed">
+            <p className="text-white/80 text-sm font-medium mb-8 z-10 leading-relaxed">
               Souhaitez-vous utiliser votre position actuelle pour afficher immédiatement la météo de votre ville ?
             </p>
 

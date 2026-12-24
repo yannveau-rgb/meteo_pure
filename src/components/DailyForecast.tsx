@@ -112,9 +112,9 @@ function DailyForecast({
         <div className="flex items-center justify-between border-b border-white/10 pb-2.5 gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Calendar className="w-4 h-4 text-sky-200 shrink-0" />
-            <h3 className="kicker text-sky-200 truncate">
-              7 jours
-            </h3>
+            <h2 className="kicker text-sky-200 truncate">
+              7 jours{cityName ? ` · ${cityName}` : ''}
+            </h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -164,7 +164,7 @@ function DailyForecast({
               <div className="w-[5.25rem] shrink-0 text-left flex items-center gap-1 leading-tight">
                 <span className="text-white font-bold whitespace-nowrap flex items-center gap-1">
                   {day.date}
-                  <ChevronDown className={`w-3 h-3 text-white/50 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-sky-300' : ''}`} />
+                  <ChevronDown className={`w-3 h-3 text-white/75 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-sky-300' : ''}`} />
                 </span>
               </div>
 
@@ -172,14 +172,14 @@ function DailyForecast({
               <div className="flex flex-col items-center justify-center w-9 shrink-0 gap-0.5">
                 <WeatherIcon className={`w-5 h-5 ${weatherUI.colorClass} drop-shadow-[0_2px_4px_rgba(0,0,0,0.15)]`} />
                 {day.precipProbMax !== undefined && day.precipProbMax >= 30 && (
-                  <span className="text-[10px] font-bold text-sky-300 leading-none tabular-figures">
+                  <span className="text-[11px] font-bold text-sky-300 leading-none tabular-figures">
                     {Math.round(day.precipProbMax)}%
                   </span>
                 )}
               </div>
 
               {/* Min Temperature label */}
-              <span className="w-8 text-right text-white/70 font-bold pr-1 tabular-figures">
+              <span className="w-8 text-right text-white/95 font-semibold pr-1 tabular-figures">
                 {Math.round(day.tempMin)}°
               </span>
 
@@ -255,7 +255,7 @@ function DailyForecast({
                           </span>
                         )}
                         {dayLight && (
-                          <span className="text-white/65">{dayLight.dayLengthFormatted}</span>
+                          <span className="text-white/80">{dayLight.dayLengthFormatted}</span>
                         )}
                         {day.uvIndex !== undefined && (
                           <span className="text-amber-200">UV {day.uvIndex}</span>
@@ -276,7 +276,7 @@ function DailyForecast({
                               key={hIdx}
                               className="flex flex-col items-center justify-between min-w-[46px] py-1.5 px-1 rounded-xl bg-white/5 border border-white/10 gap-1 shrink-0"
                             >
-                              <span className="text-[11px] text-white/65 font-semibold tabular-figures">
+                              <span className="text-[11px] text-white/80 font-semibold tabular-figures">
                                 {Number.isNaN(hr) ? h.time : `${hr}h`}
                               </span>
                               <HIcon className={`w-4 h-4 ${hUI.colorClass}`} />
@@ -295,12 +295,12 @@ function DailyForecast({
         })}
       </div>
 
-      <div className="text-[11px] text-white/50 border-t border-white/10 pt-2 text-center font-semibold space-y-1">
-        <p>AROME · ARPEGE · ECMWF</p>
+      <div className="text-[11px] text-white/75 border-t border-white/10 pt-2 text-center font-semibold space-y-1">
+        <p>Prévisions Météo-France et centre européen (ECMWF)</p>
         {dailyData.some(d => (d.confidence && d.confidence !== 'high') || (d.rainConfidence && d.rainConfidence !== 'high')) && (
-          <p className="flex items-center justify-center gap-1.5 text-white/60 font-medium normal-case">
+          <p className="flex items-center justify-center gap-1.5 text-white/80 font-medium normal-case">
             <span className="w-1.5 h-1.5 rounded-full bg-orange-400/80" />
-            Écart modèles
+            Prévision moins sûre ce jour-là
           </p>
         )}
       </div>

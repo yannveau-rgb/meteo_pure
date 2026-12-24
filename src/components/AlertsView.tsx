@@ -1,11 +1,16 @@
 ﻿import React, { useState } from 'react';
-import { Bell, ShieldAlert, PhoneCall, Info } from 'lucide-react';
+import { Bell, ShieldAlert, PhoneCall, Info, CloudOff } from 'lucide-react';
 import { VigilanceStatus } from '../types';
 import { getLevelStyle } from '../utils/levelStyles';
+import { formatPeak } from '../utils/riskOutlook';
+import RetryButton from './ui/RetryButton';
 
 interface AlertsViewProps {
-  vigilance: VigilanceStatus;
+  /** null tant qu'aucune prévision n'est disponible : on ne conclut alors rien. */
+  vigilance: VigilanceStatus | null;
   cityName: string;
+  loading?: boolean;
+  onRetry?: () => void;
 }
 
 type AlertTab = 'current' | 'safety' | 'numbers';
@@ -35,10 +40,9 @@ const EMERGENCY_NUMBERS = [
   { number: '112', label: "Numéro d'urgence européen", note: 'Appel prioritaire', accent: 'text-rose-400' },
   { number: '15', label: 'SAMU (urgences médicales)', note: '24 h/24 & 7 j/7', accent: 'text-white' },
   { number: '18', label: 'Sapeurs-pompiers', note: 'Incendies & secours', accent: 'text-white' },
-  { number: '3250', label: 'Météo-France Audiotel', note: 'Météo par téléphone', accent: 'text-white' },
 ];
 
-export default function AlertsView({ vigilance, cityName }: AlertsViewProps) {
+export default function AlertsView({ vigilance, cityName, loading, onRetry }: AlertsViewProps) {
   const [activeTab, setActiveTab] = useState<AlertTab>('current');
 
   const getAlertLabelText = (level: string) => {
@@ -46,7 +50,7 @@ export default function AlertsView({ vigilance, cityName }: AlertsViewProps) {
       case 'red': return 'Niveau d\'alerte maximal — très grand danger';
       case 'orange': return 'Niveau d\'alerte orange — soyez très vigilants';
       case 'yellow': return 'Niveau d\'alerte jaune — soyez attentifs';
-      default: return 'Situation normale — aucun risque majeur';
+      default: return 'Aucun phénomène dangereux prévu dans les 24 h';
     }
   };
 
@@ -62,8 +66,8 @@ export default function AlertsView({ vigilance, cityName }: AlertsViewProps) {
             <Bell className="w-5 h-5 text-rose-400 animate-pulse" />
             Alertes & infos
           </h2>
-          <p className="kicker text-white/70 mt-1">
-            Sécurité civile & prévisions
+          <p className="kicker text-white/80 mt-1">
+            Prévisions sur 24 h & consignes
           </p>
         </div>
       </div>
@@ -90,13 +94,29 @@ export default function AlertsView({ vigilance, cityName }: AlertsViewProps) {
 
       {/* Tab contents */}
       <div className="flex-1 overflow-y-auto no-scrollbar space-y-3 min-h-[300px]">
-        {activeTab === 'current' && (
+        {activeTab === 'current' && !vigilance && (
+          <div role="status" className="tile !p-5 flex flex-col items-center text-center gap-2">
+            <CloudOff className="w-7 h-7 text-white/75" />
+            <h3 className="text-sm font-bold text-white">
+              {loading ? 'Chargement des prévisions…' : 'Risque inconnu'}
+            </h3>
+            {!loading && (
+              <>
+                <p className="text-[12px] text-white/80 leading-relaxed">
+                  Les prévisions pour {cityName} n'ont pas pu être chargées. Cela ne veut pas dire qu'il n'y a pas de danger.
+                </p>
+                {onRetry && <RetryButton onClick={onRetry} />}
+              </>
+            )}
+          </div>
+        )}
+        {activeTab === 'current' && vigilance && (
           <div className="space-y-3">
             {/* Main Status Badge */}
             <div className={`tile !p-3.5 flex items-center gap-3 shadow-md ${getLevelStyle(vigilance.globalLevel).banner}`}>
               <ShieldAlert className="w-5 h-5 shrink-0" />
               <div>
-                <h3 className="font-bold text-[12px] uppercase tracking-widest">Vigilance active à {cityName}</h3>
+                <h3 className="font-bold text-[12px] uppercase tracking-widest">Risque estimé à {cityName}</h3>
                 <p className="text-[11px] font-bold leading-relaxed mt-0.5">
                   {getAlertLabelText(vigilance.globalLevel)}
                 </p>
@@ -112,6 +132,7 @@ export default function AlertsView({ vigilance, cityName }: AlertsViewProps) {
                     <div className="flex-1">
                       <h4 className="font-bold text-[12px] text-white">{cat.name}</h4>
                       <p className="text-[11px] text-white/80 mt-1 leading-relaxed">
+                        {cat.peakAt && <strong className="text-white">{`${formatPeak(cat.peakAt).replace(/^./, (c) => c.toUpperCase())}. `}</strong>}
                         {cat.description}
                       </p>
                     </div>
@@ -148,20 +169,32 @@ export default function AlertsView({ vigilance, cityName }: AlertsViewProps) {
           <div className="space-y-3">
             <h3 className="kicker text-sky-200 pl-1 flex items-center gap-1.5">
               <PhoneCall className="w-3.5 h-3.5 text-sky-300" />
-              Numéros nationaux (appel gratuit)
+              Urgences (appel gratuit)
             </h3>
             
             <div className="grid grid-cols-1 gap-2">
               {EMERGENCY_NUMBERS.map((item) => (
-                <div key={item.number} className="tile flex justify-between items-center transition-all hover:bg-white/10">
+                <a key={item.number} href={`tel:${item.number}`} className="tile flex justify-between items-center transition-all hover:bg-white/10">
                   <div>
                     <span className={`text-lg font-black tracking-tight block ${item.accent}`}>{item.number}</span>
-                    <span className="text-[11px] text-white/70 font-semibold">{item.label}</span>
+                    <span className="text-[11px] text-white/80 font-semibold">{item.label}</span>
                   </div>
-                  <span className="text-[11px] text-white/60 italic text-right">{item.note}</span>
-                </div>
+                  <span className="text-[11px] text-white/75 text-right flex items-center gap-2">
+                    {item.note}
+                    <PhoneCall className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+                  </span>
+                </a>
               ))}
             </div>
+
+            <h3 className="kicker text-sky-200 pl-1 pt-2">Information (service payant)</h3>
+            <a href="tel:3250" className="tile flex justify-between items-center transition-all hover:bg-white/10">
+              <div>
+                <span className="text-lg font-black tracking-tight block text-white">3250</span>
+                <span className="text-[11px] text-white/80 font-semibold">Météo-France par téléphone</span>
+              </div>
+              <span className="text-[11px] text-white/75 text-right">Appel surtaxé</span>
+            </a>
           </div>
         )}
       </div>

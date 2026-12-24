@@ -127,7 +127,7 @@ export default function SharePreviewModal({
                     <AlertCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                     <div className="space-y-0.5 animate-fade-in">
                       <h4 className="text-[12px] font-bold text-sky-200">Conseil de partage</h4>
-                      <p className="text-[11px] text-white/70 leading-relaxed">
+                      <p className="text-[11px] text-white/80 leading-relaxed">
                         Si la copie automatique ne fonctionne pas, vous pouvez toujours <strong>faire un clic droit</strong> ou <strong>un appui long</strong> sur l'image ci-dessus pour la copier ou l'enregistrer, ou cliquer sur <strong>« Télécharger »</strong> ci-dessous !
                       </p>
                     </div>

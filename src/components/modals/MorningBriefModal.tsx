@@ -119,13 +119,13 @@ export default function MorningBriefModal({
                     {aiBrief.anchor.split(' · ').map((seg, i, arr) => (
                       <span key={i}>
                         {seg}
-                        {i < arr.length - 1 && <span className="text-white/50 mx-1.5">·</span>}
+                        {i < arr.length - 1 && <span className="text-white/75 mx-1.5">·</span>}
                       </span>
                     ))}
                   </p>
 
                   {/* Layer 2 — the joke, visibly secondary. */}
-                  <p className="text-[13px] italic text-white/70 leading-relaxed border-l-2 border-amber-400/50 pl-3">
+                  <p className="text-[13px] italic text-white/80 leading-relaxed border-l-2 border-amber-400/50 pl-3">
                     {aiBrief.punchline}
                   </p>
                 </div>

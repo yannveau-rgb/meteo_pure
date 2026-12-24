@@ -155,8 +155,8 @@ html[data-theme='aurora'] {
 }
 html[data-theme='aurora'] .card,
 html[data-theme='aurora'] .glass-premium {
-  backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
 }
 html[data-theme='aurora'] #main-temp {
   background: linear-gradient(180deg, #ffffff 15%, #c9fff0 55%, #b9a6ff 100%);
@@ -169,8 +169,8 @@ html[data-theme='aurora'] #main-temp {
 html[data-theme='aurora'] #tab-navigation-panel {
   background: linear-gradient(150deg, rgba(70, 58, 140, 0.5), rgba(22, 26, 64, 0.6));
   border-color: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
 }
 
 /* --- Kraft : papier doux, éditorial ---------------------------------------- */
@@ -184,8 +184,8 @@ html[data-theme='kraft'] {
 }
 html[data-theme='kraft'] .card,
 html[data-theme='kraft'] .glass-premium {
-  backdrop-filter: blur(14px) saturate(120%);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
 }
 html[data-theme='kraft'] #main-temp {
   font-family: var(--font-display);
@@ -207,8 +207,8 @@ html[data-theme='radar'] {
 html[data-theme='radar'] .card,
 html[data-theme='radar'] .glass-premium {
   border-radius: 1.1rem;
-  backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
 }
 html[data-theme='radar'] #main-temp {
   font-family: var(--font-display);
@@ -235,8 +235,8 @@ html[data-theme='glacier'] {
 }
 html[data-theme='glacier'] .card,
 html[data-theme='glacier'] .glass-premium {
-  backdrop-filter: blur(26px) saturate(150%);
   -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
 }
 html[data-theme='glacier'] #main-temp {
   font-weight: 300;
@@ -255,8 +255,8 @@ html[data-theme='sunset'] {
 }
 html[data-theme='sunset'] .card,
 html[data-theme='sunset'] .glass-premium {
-  backdrop-filter: blur(28px) saturate(170%);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
 }
 html[data-theme='sunset'] #main-temp {
   font-weight: 300;
@@ -270,8 +270,8 @@ html[data-theme='sunset'] #main-temp {
 html[data-theme='sunset'] #tab-navigation-panel {
   background: linear-gradient(155deg, rgba(58, 28, 56, 0.62), rgba(24, 15, 42, 0.7));
   border-color: rgba(255, 196, 140, 0.2);
-  backdrop-filter: blur(28px) saturate(170%);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
 }
 
 @media (prefers-reduced-motion: reduce) {

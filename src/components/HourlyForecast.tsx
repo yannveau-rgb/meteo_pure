@@ -64,7 +64,7 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
               )}
 
               {/* Hour time */}
-              <span className="text-[11px] text-white/65 font-bold tabular-figures">
+              <span className="text-[11px] text-white/80 font-bold tabular-figures">
                 {shortHour}
               </span>
 
@@ -72,7 +72,7 @@ function HourlyForecast({ hourlyData, dayName = "Aujourd'hui", sunrise, sunset }
               <div className="flex flex-col items-center gap-0.5">
                 <WeatherIcon className={`w-5 h-5 ${weatherUI.colorClass}`} />
                 {showRainProb && (
-                  <span className="text-[10px] font-bold text-sky-300 leading-none tabular-figures">
+                  <span className="text-[11px] font-bold text-sky-300 leading-none tabular-figures">
                     {Math.round(hour.precipitationProbability)}%
                   </span>
                 )}

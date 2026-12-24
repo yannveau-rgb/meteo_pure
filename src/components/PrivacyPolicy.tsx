@@ -87,7 +87,7 @@ export default function PrivacyPolicy({ isOpen, onClose, onDeleteAllData }: Priv
                 l'envoi des alertes.
               </li>
             </ul>
-            <p className="mt-1 text-white/50 italic">
+            <p className="mt-1 text-white/75 italic">
               Aucune donnée n'est revendue, partagée avec des tiers, ou utilisée à des
               fins publicitaires. Les données météo sont fournies par Open-Meteo (API
               publique sans clé). Les punchlines du brief sont générées par Mistral AI.

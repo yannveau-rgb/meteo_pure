@@ -50,6 +50,7 @@ import { useGeolocation } from './hooks/useGeolocation';
 
 // Modular child components
 import Toggle from './components/ui/Toggle';
+import RetryButton from './components/ui/RetryButton';
 import BottomNav, { AppTab } from './components/BottomNav';
 import Toast, { ToastData } from './components/Toast';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -113,7 +114,7 @@ export default function App() {
   const {
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
-    isSearching,
+    isSearching, searchOutcome,
     showSearchList, setShowSearchList,
   } = useCitySearch();
 
@@ -134,7 +135,7 @@ export default function App() {
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState<boolean>(false);
 
   // Weather data (fetch + 10-min refresh)
-  const { weather, loading, refreshing, errorMsg, setErrorMsg, staleSince } = useWeatherFetch(currentCommune, () => {
+  const { weather, loading, refreshing, errorMsg, setErrorMsg, staleSince, retry } = useWeatherFetch(currentCommune, () => {
     if (notifSettings.systemEnabled) {
       checkAndFireFullMoonNotification(notifSettings.humorLevel);
     }
@@ -142,6 +143,16 @@ export default function App() {
 
   // Geolocation active indicator + handler
   const { geoLocating, handleGeolocation } = useGeolocation(setCurrentCommune, setActiveTab, setErrorMsg);
+
+  // "Changer de ville" on the hero: go to the search field, ready to type.
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [focusSearch, setFocusSearch] = useState(false);
+  const openCitySearch = () => { setActiveTab('villes'); setFocusSearch(true); };
+  useEffect(() => {
+    if (activeTab !== 'villes' || !focusSearch) return;
+    searchInputRef.current?.focus();
+    setFocusSearch(false);
+  }, [activeTab, focusSearch]);
 
   // Reset selected forecast day whenever the commune changes
   useEffect(() => {
@@ -504,13 +515,13 @@ export default function App() {
           used to be split: the Météo tab's city name was itself an h1,
           while the other 3 tabs started at h2, an inconsistent hierarchy
           for equivalent content. */}
-      <h1 className="sr-only">Météo Pure</h1>
 
       {/* Container Principal : AUCUNE bordure sur mobile (border-0), bordure uniquement sur desktop (sm:border) */}
       <main
         id="applet-main-frame"
         className="app-shell shadow-2xl"
       >
+        <h1 className="sr-only">Météo Pure</h1>
         
         {/* MOON PHASES MODAL */}
         {moonModalMounted && (
@@ -588,6 +599,7 @@ export default function App() {
               <div className="flex items-center bg-white/20 backdrop-blur-md rounded-full border border-white/40 shadow-sm px-3.5 py-2">
                 <Search className="w-4 h-4 text-white/85 mr-2 flex-shrink-0" />
                 <input
+                  ref={searchInputRef}
                   type="text"
                   role="combobox"
                   aria-expanded={showSearchList && searchResults.length > 0}
@@ -610,7 +622,8 @@ export default function App() {
                       setSearchQuery('');
                       setSearchResults([]);
                     }}
-                    className="p-0.5 rounded-full hover:bg-white/10 text-white/70"
+                    aria-label="Effacer la recherche"
+                    className="p-1 rounded-full hover:bg-white/10 text-white/80"
                   >
                     {isSearching ? (
                       <Loader2 className="w-4 h-4 animate-spin text-white/80" />
@@ -620,6 +633,14 @@ export default function App() {
                   </button>
                 )}
               </div>
+
+              {showSearchList && !isSearching && (searchOutcome === 'empty' || searchOutcome === 'error') && (
+                <p role="status" className="absolute top-12 left-0 right-0 z-40 px-4 py-3 rounded-2xl bg-white/95 border border-slate-200 shadow-2xl text-slate-800 text-[13px] font-medium">
+                  {searchOutcome === 'empty'
+                    ? `Aucune commune trouvée pour « ${searchQuery.trim()} ». Vérifiez l'orthographe.`
+                    : 'La recherche ne répond pas. Vérifiez votre connexion et réessayez.'}
+                </p>
+              )}
 
               {/* Autocomplete list dropdown popup */}
               <AnimatePresence>
@@ -643,6 +664,7 @@ export default function App() {
                           setSearchQuery('');
                           setSearchResults([]);
                           setShowSearchList(false);
+                          setActiveTab('meteo');
                         }}
                         className="w-full text-left px-4 py-2.5 text-xs hover:bg-sky-50 active:bg-sky-100 border-b border-slate-100 last:border-none font-semibold text-slate-800 flex justify-between items-center"
                       >
@@ -690,7 +712,7 @@ export default function App() {
                     }`}
                   >
                     <button
-                      onClick={() => setCurrentCommune(fav)}
+                      onClick={() => { setCurrentCommune(fav); setActiveTab('meteo'); }}
                       className="cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-sky-400/60 rounded"
                     >
                       {fav.nom}
@@ -701,7 +723,7 @@ export default function App() {
                         setFavorites(favorites.filter(f => f.code !== fav.code));
                       }}
                       aria-label={`Retirer ${fav.nom} des favoris`}
-                      className="text-white/60 hover:text-rose-300 hover:scale-110 transition-transform cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-400/60 rounded p-1 -m-0.5"
+                      className="text-white/80 hover:text-rose-300 hover:scale-110 transition-transform cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-400/60 rounded p-1 -m-0.5"
                       title="Retirer des favoris"
                     >
                       <X className="w-3 h-3" />
@@ -715,7 +737,7 @@ export default function App() {
         )}
 
         {/* ERROR DISPLAY SYSTEM */}
-        {errorMsg && (
+        {errorMsg && (weather || !['meteo', 'alertes'].includes(activeTab)) && (
           <div role="alert" className="z-10 mt-4 p-3 rounded-2xl bg-rose-500/25 backdrop-blur-md border border-rose-500/40 text-white text-xs font-bold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-200" />
             <span>{errorMsg}</span>
@@ -761,6 +783,10 @@ export default function App() {
                       onSelectFavorite={setCurrentCommune}
                       staleSince={staleSince}
                       refreshing={refreshing}
+                      onChangeCity={openCitySearch}
+                      isFavorite={favorites.some((fav) => fav.code === currentCommune.code)}
+                      onToggleFavorite={() => toggleFavorite(currentCommune)}
+                      onShare={() => todayShare.openShare('today-weather-widget')}
                       onOpenDaylight={() => {
                         setShowExtraDetails(true);
                         setTimeout(() => {
@@ -797,9 +823,16 @@ export default function App() {
                     />
                   </>
                 ) : (
-                  <div className="flex flex-col items-center justify-center text-center p-8 bg-white/10 rounded-2xl border border-white/20 my-auto">
-                    <AlertCircle className="w-10 h-10 text-white mb-2" />
-                    <p className="text-sm text-white font-semibold">Aucune donnée météo chargée.</p>
+                  <div role="alert" className="card flex flex-col items-center text-center gap-2 !p-8 mt-16">
+                    <AlertCircle className="w-9 h-9 text-white" />
+                    <h2 className="text-base text-white font-bold">Météo indisponible à {currentCommune.nom}</h2>
+                    <p className="text-[13px] text-white/80 leading-relaxed">
+                      {errorMsg ?? 'Vérifiez votre connexion, puis réessayez.'}
+                    </p>
+                    <RetryButton onClick={retry} />
+                    <button type="button" onClick={openCitySearch} className="text-[13px] font-semibold text-white/85 underline underline-offset-4 py-2 cursor-pointer">
+                      Choisir une autre ville
+                    </button>
                   </div>
                 )}
               </motion.div>
@@ -822,8 +855,8 @@ export default function App() {
                 {/* Active City Card */}
                 <div className="card flex items-center justify-between">
                   <div>
-                    <span className="kicker text-white/60">Ville active</span>
-                    <h3 className="text-xl font-bold text-white mt-1">{currentCommune.nom}</h3>
+                    <span className="kicker text-white/80">Ville active</span>
+                    <h2 className="text-xl font-bold text-white mt-1">{currentCommune.nom}</h2>
                     <p className="meta">Dép. {currentCommune.codeDepartement}</p>
                   </div>
                   <button
@@ -832,20 +865,20 @@ export default function App() {
                     title={favorites.some(fav => fav.code === currentCommune.code) ? "Retirer des favoris" : "Ajouter aux favoris"}
                   >
                     <Star
-                      className={`w-5 h-5 ${favorites.some(fav => fav.code === currentCommune.code) ? 'text-amber-400 fill-amber-400' : 'text-white/70 hover:text-white'}`}
+                      className={`w-5 h-5 ${favorites.some(fav => fav.code === currentCommune.code) ? 'text-amber-400 fill-amber-400' : 'text-white/80 hover:text-white'}`}
                     />
                   </button>
                 </div>
 
                 {/* Saved Favorite Cities */}
                 <div className="flex-1 flex flex-col space-y-2">
-                  <h4 className="kicker text-white/70 flex items-center gap-1.5 pt-2">
+                  <h3 className="kicker text-white/80 flex items-center gap-1.5 pt-2">
                     <Star className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
                     <span>Mes villes favorites ({favorites.length})</span>
-                  </h4>
+                  </h3>
 
                   {favorites.length === 0 ? (
-                    <div className="p-6 text-center bg-white/5 rounded-2xl border border-white/10 text-white/60 text-xs">
+                    <div className="card !p-6 text-center text-white/80 text-xs">
                       Aucune ville en favoris. Recherchez une ville ci-dessus et cliquez sur l'étoile pour l'ajouter !
                     </div>
                   ) : (
@@ -865,7 +898,7 @@ export default function App() {
                         >
                           <div className="text-left">
                             <span className="text-sm font-bold text-white block">{fav.nom}</span>
-                            <span className="text-[11px] text-white/60">Dép. {fav.codeDepartement}</span>
+                            <span className="text-[11px] text-white/80">Dép. {fav.codeDepartement}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
@@ -934,7 +967,7 @@ export default function App() {
                   ) : (
                     <div className="flex flex-col items-center justify-center p-8 text-center bg-white/5 border border-white/10 rounded-2xl">
                       <Loader2 className="w-8 h-8 animate-spin text-sky-400 mb-2" />
-                      <p className="text-xs text-white/60">Chargement du radar des pluies...</p>
+                      <p className="text-xs text-white/80">Chargement du radar des pluies...</p>
                     </div>
                   )
                 ) : (
@@ -948,7 +981,7 @@ export default function App() {
                   ) : (
                     <div className="flex flex-col items-center justify-center p-8 text-center bg-white/5 border border-white/10 rounded-2xl">
                       <Loader2 className="w-8 h-8 animate-spin text-sky-400 mb-2" />
-                      <p className="text-xs text-white/60">Chargement du comparateur de villes...</p>
+                      <p className="text-xs text-white/80">Chargement du comparateur de villes...</p>
                     </div>
                   )
                 )}
@@ -971,12 +1004,10 @@ export default function App() {
               >
                 <Suspense fallback={<LazyFallback />}>
                   <AlertsView
-                    vigilance={weather?.vigilance || {
-                      globalLevel: 'green',
-                      globalLabel: 'Verte',
-                      categories: []
-                    }}
+                    vigilance={weather?.vigilance ?? null}
                     cityName={currentCommune.nom}
+                    loading={loading}
+                    onRetry={retry}
                   />
                 </Suspense>
               </motion.div>
@@ -1036,7 +1067,7 @@ export default function App() {
                     </div>
 
                     {/* Helper tips */}
-                    <div className="rounded-2xl bg-black/25 border border-white/5 p-3 space-y-2 text-[11px] leading-relaxed text-white/65">
+                    <div className="rounded-2xl bg-black/25 border border-white/5 p-3 space-y-2 text-[11px] leading-relaxed text-white/80">
                       <p>
                         <strong className="text-white">Fonctionnement :</strong> votre abonnement est stocké sur notre serveur. Toutes les <strong className="text-white">10 minutes</strong>, il interroge les API météo de votre commune et déclenche une alerte si le temps change nettement.
                       </p>
@@ -1114,7 +1145,7 @@ export default function App() {
 
                   {/* Humor level — drives every notification and brief punchline */}
                   <div className="space-y-2 pt-1">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-white/70">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-white/80">
                       Ton des messages
                     </h3>
                     <div className="segmented" role="group" aria-label="Ton des messages">
@@ -1343,7 +1374,7 @@ export default function App() {
                 >
                   <div className="flex items-center justify-center gap-2">
                     <ShieldAlert className="w-4 h-4 text-sky-300" />
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-white/70">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-white/80">
                       Confidentialité & Mentions légales
                     </span>
                   </div>
@@ -1351,7 +1382,7 @@ export default function App() {
 
                 {/* Dev / Application information */}
                 <div className="text-center py-1">
-                  <span className="text-[11px] text-white/60 font-bold uppercase tracking-widest">
+                  <span className="text-[11px] text-white/80 font-bold uppercase tracking-widest">
                     Météo Pure v3.0
                   </span>
                 </div>

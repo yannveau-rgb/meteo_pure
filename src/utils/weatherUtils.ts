@@ -436,7 +436,7 @@ export function calculateVigilance(
       advice: 'Soyez juste attentif si vous pratiquez des activités extérieures.'
     },
     {
-      name: 'Inondation / Pluie-Inondation',
+      name: 'Pluie-inondation',
       level: 'green',
       description: 'Aucune vigilance particulière.',
       advice: 'Pas d\'activité à risque identifiée.'

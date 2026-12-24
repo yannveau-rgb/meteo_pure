@@ -74,7 +74,7 @@ export default function Toast({ toast, cityName, onDismiss }: ToastProps) {
 
               <button
                 onClick={onDismiss}
-                className="p-1 rounded-full hover:bg-white/10 active:scale-95 transition-all text-white/50 hover:text-white"
+                className="p-1 rounded-full hover:bg-white/10 active:scale-95 transition-all text-white/75 hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -84,7 +84,7 @@ export default function Toast({ toast, cityName, onDismiss }: ToastProps) {
               "{toast.message}"
             </p>
 
-            <div className="flex justify-between items-center text-[11px] text-white/50 font-extrabold pl-0.5 mt-1 uppercase select-none tracking-widest">
+            <div className="flex justify-between items-center text-[11px] text-white/75 font-extrabold pl-0.5 mt-1 uppercase select-none tracking-widest">
               <span>Météo à {cityName}</span>
               <span className="bg-white/15 px-1.5 py-0.5 rounded-full text-[11px] text-white/90">
                 {toast.intensity === 'alert_red' ? 'Vigilance rouge' :

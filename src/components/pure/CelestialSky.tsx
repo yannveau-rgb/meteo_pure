@@ -192,7 +192,9 @@ export default function CelestialSky({
     const x = 12 + progress * 76;
     // Y position: parabolic arc
     const normalizedY = 4 * Math.pow(progress - 0.5, 2);
-    const y = 28 + normalizedY * 36;
+    // Peaks in the gap between the temperature and "Ressenti": at 28% the midday
+    // disc sat right behind the humidity/UV line and made it unreadable.
+    const y = 13 + normalizedY * 51;
 
     let opacity = 1;
     if (progress < 0.08) opacity = Math.max(0.1, progress / 0.08);
@@ -204,6 +206,10 @@ export default function CelestialSky({
     } else if (isMostlyClear) {
       opacity *= 0.95;
     }
+
+    // Crossing the city/condition lines (left side, around 23% of the height), the
+    // disc fades to a glow so the white text over it stays readable.
+    if (x < 62) opacity *= 1 - 0.7 * Math.max(0, 1 - Math.abs(y - 23) / 11);
 
     return { x, y, opacity, isPartlyCloudy };
   }, [hour, isDay, isDawn, isDusk, sunriseHour, sunsetHour, isSunObscured, isPartlyCloudy, isMostlyClear]);

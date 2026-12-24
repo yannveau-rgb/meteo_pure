@@ -69,7 +69,7 @@ export function useWeatherFetch(commune: Commune, onBackgroundRefresh?: () => vo
         // Nothing usable left (first load, other city, data older than 3 h): the
         // forecast still in memory would be passed off as current.
         setWeather(null);
-        setErrorMsg('Impossible de charger les données météo. Veuillez réessayer.');
+        setErrorMsg('Impossible de charger les prévisions. Vérifiez votre connexion.');
       }
     } finally {
       if (!controller.signal.aborted) {

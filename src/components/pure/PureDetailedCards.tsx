@@ -107,13 +107,21 @@ export default function PureDetailedCards({
   const weeklySign = daylight.weeklyDeltaMinutes >= 0 ? '+' : '';
 
   return (
-    <div id="today-weather-widget" className="relative z-10 w-full flex flex-col space-y-3.5 text-white">
+    <div id="today-weather-widget" className="relative z-10 w-full flex flex-col gap-3.5 text-white lg:grid lg:grid-cols-2 lg:items-start">
+
+      {/* Image partagée seulement : sans cela, elle n'indiquait ni la ville ni la température. */}
+      <div data-share-only className="hidden" aria-hidden="true">
+        <p className="text-2xl font-bold">{currentCommune.nom}</p>
+        <p className="text-lg mt-1">
+          {Math.round(weather.current.temperature)}° · {weather.current.weatherDesc} · ressenti {Math.round(weather.current.feelsLike)}°
+        </p>
+        <p className="text-[13px] text-white/80 mt-1">{frenchDate}, {currentTime} · Météo Pure</p>
+      </div>
 
       {/* 1. PLUIE DANS L'HEURE & VIGILANCE (Actionnable immédiatement) */}
       <div className="grid grid-cols-2 gap-3">
         <RainForecast
           rainData={weather.rainInTheHour}
-          precipitationProbability={weather.hourly[0]?.precipitationProbability || 0}
           onOpenRadar={onOpenRadar}
         />
         <VigilanceCard
@@ -123,6 +131,7 @@ export default function PureDetailedCards({
       </div>
 
       {/* 2. PRÉVISIONS SUR 7 JOURS (avec heure par heure au clic sur chaque jour) */}
+      <div className="lg:col-start-2 lg:row-start-1 lg:row-span-6">
       <DailyForecast
         dailyData={weather.daily}
         cityName={currentCommune.nom}
@@ -131,6 +140,7 @@ export default function PureDetailedCards({
         latitude={weather.latitude}
         longitude={weather.longitude}
       />
+      </div>
 
       {/* 3. AIR & POLLENS (remonté automatiquement uniquement si air dégradé ou pollens actifs) */}
       {airQuality && airNeedsAttention && <AirQualityCard data={airQuality} />}
@@ -146,7 +156,7 @@ export default function PureDetailedCards({
           <SlidersHorizontal className="w-4 h-4 text-sky-300 shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-bold text-white">Plus de détails</p>
-            <p className="text-[11px] text-white/60 truncate tabular-figures">
+            <p className="text-[11px] text-white/80 truncate tabular-figures">
               {weather.current.windSpeed !== undefined ? `${Math.round(weather.current.windSpeed)} km/h` : '—'}
               {weather.current.pressure !== undefined ? ` · ${Math.round(weather.current.pressure)} hPa` : ''}
               {` · ${moon.emoji}`}
@@ -154,7 +164,7 @@ export default function PureDetailedCards({
           </div>
         </div>
         <ChevronDown
-          className={`w-4 h-4 text-white/60 shrink-0 transition-transform duration-200 ${detailsOpen ? 'rotate-180 text-sky-300' : ''}`}
+          className={`w-4 h-4 text-white/80 shrink-0 transition-transform duration-200 ${detailsOpen ? 'rotate-180 text-sky-300' : ''}`}
         />
       </button>
 
@@ -207,15 +217,15 @@ export default function PureDetailedCards({
                       </>
                     )}
                   </div>
-                  <div className="text-[11px] text-white/60 mt-1 flex items-center gap-2">
+                  <div className="text-[11px] text-white/80 mt-1 flex items-center gap-2">
                     <span className="flex items-center gap-1 tabular-figures">
-                      <Clock className="w-3 h-3 text-white/60" />
+                      <Clock className="w-3 h-3 text-white/80" />
                       {currentTime || '00:00'}
                     </span>
                   </div>
                 </div>
 
-                {/* Actions rapides : Favori & Partage */}
+                {/* Actions rapides : Favori & Partage (aussi en haut de l'écran) */}
                 <div className="flex items-center gap-1.5 shrink-0" data-html2canvas-ignore="true">
                   <button
                     onClick={() => toggleFavorite(currentCommune)}
@@ -257,7 +267,7 @@ export default function PureDetailedCards({
                   >
                     {daylight.shortDeltaLabel}/j · {weeklySign}{daylight.weeklyDeltaMinutes} min / 7 j
                   </p>
-                  <p className="text-[11px] text-white/60 mt-0.5 tabular-figures">
+                  <p className="text-[11px] text-white/80 mt-0.5 tabular-figures">
                     Matin {formatSignedMin(daylight.morningDeltaMinutes)} · Soir {formatSignedMin(daylight.eveningDeltaMinutes)}
                   </p>
                 </div>
@@ -272,7 +282,7 @@ export default function PureDetailedCards({
                 <div className="flex items-center gap-2.5">
                   <span className="text-xl filter drop-shadow-sm">{moon.emoji}</span>
                   <div>
-                    <p className="kicker text-white/60">Cycle lunaire</p>
+                    <p className="kicker text-white/80">Cycle lunaire</p>
                     <p className="text-xs font-medium text-white">{moon.name}</p>
                   </div>
                 </div>
