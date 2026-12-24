@@ -64,7 +64,7 @@ function ClimateComparison({
             {currentStatus.label}
           </span>
           <InfoBadge
-            label="Écart moyen face aux normales 1991-2020, estimées d'après 5 stations de référence et corrigées de l'altitude. Indicatif."
+            label="Écart moyen face aux normales 1991-2020, estimées d'après les stations Météo-France les plus proches et corrigées de l'altitude. Précision : environ 1 °C."
             className="text-white/75 hover:text-white/90 inline-flex items-center p-0.5"
           >
             <Info className="w-3.5 h-3.5" />

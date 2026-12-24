@@ -81,7 +81,7 @@ dégradé bleu azur.
 ### ✅ Terminé et en production
 
 - Météo courante, horaire (12 h), 7 jours, avec cascade multi-modèles
-- Vigilances dynamiques (orages / vent / pluie-inondation / canicule-froid)
+- « Risque estimé » sur 24 h (orages / vent / pluie-inondation / canicule-froid), avec l'heure du pic. Ce n'est **pas** la vigilance officielle
 - Pluie dans l'heure basée sur les vraies données `minutely_15`
 - Radar de pluie animé (2 dernières heures, passé seulement)
 - Notifications push fonctionnelles **app fermée** (iOS + Android, confirmé)
@@ -89,7 +89,7 @@ dégradé bleu azur.
 - **Design system unifié** dans `src/index.css` (`.card`, `.tile`, `.kicker`, `.meta`, `.pill`, `.icon-btn`, `.segmented`) appliqué à tous les onglets et modales
 - Qualité de l'air + pollens avec seuils par espèce
 - Indice de confiance multi-modèles
-- Cache offline avec badge « Hors-ligne · relevé de HH:MM »
+- Cache offline : créneaux passés retirés, heure de la prévision affichée
 - Comparaison de villes, favoris, partage PNG, phases de lune, saint du jour
 - Typographie auto-hébergée (Inter + Instrument Serif)
 - **Fluidification & Démarrage instantané (Audit Octobre)** :
@@ -231,6 +231,8 @@ météo que pour le cron de notifications.
 | Fichier | Rôle | Attention |
 |---|---|---|
 | `src/utils/weatherApi.ts` | Fusion 3 modèles, parsing, nowcast, vigilance | Le plus complexe. `mergeSeries()` remplit les `null` d'AROME |
+| `src/utils/riskOutlook.ts` | Risque estimé des 24 prochaines heures | Partagé app + notifications. Sans donnée : « non évalué », jamais « vert » |
+| `src/utils/climateNormals.ts` | Normales 1991-2020 de 64 stations | Copie des fiches officielles Météo-France, ne rien saisir à la main |
 | `api/_lib/weatherCheck.ts` | Détection de transitions + envoi push | Toute la logique anti-spam est ici |
 | `src/utils/notificationService.ts` | Messages humoristiques (3 niveaux), abonnement push | Très volumineux (banques de textes) |
 | `src/utils/morningAnchor.ts` | Ancre factuelle du brief | **Ne jamais confier ce calcul à l'IA** |
@@ -463,7 +465,9 @@ Les panneaux d'onglets sortants restent montés à `opacity: 0`. Un test basé s
   (« il ne pleut plus » n'appelle aucune action et doublait chaque épisode).
   L'état reste suivi pour détecter le début du suivant.
 - **Heures calmes 22h-7h** : les vigilances **orange et rouge** les contournent
-  (sécurité).
+  (sécurité), sauf si le danger commence dans plus de 6 h : l'alerte part alors à 7 h.
+- **Heures Open-Meteo** : pluie, probabilité, code météo et rafales sont datés de la
+  **fin** de l'heure ; température, nuages et vent moyen sont instantanés.
 - **Seuils de pollen par espèce** : 20 grains/m³ d'ambroisie ≠ 20 grains/m³ de
   graminées. Un seuil unique serait pire que rien.
 
